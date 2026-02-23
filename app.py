@@ -1,0 +1,351 @@
+"""
+Transparent Aid Tracker
+========================
+A Flask-based web application that simulates blockchain-style
+immutable transaction logging for humanitarian aid distribution.
+
+Features:
+  - Create aid batches with QR codes
+  - Distribute aid with geolocation proof
+  - Public ledger of all transactions
+  - Blockchain integrity verification
+"""
+
+import os
+import sqlite3
+import hashlib
+import qrcode
+from datetime import datetime
+from flask import (
+    Flask, render_template, request, redirect,
+    url_for, flash, g, jsonify
+)
+
+# ──────────────────────────────────────────────
+# App Configuration
+# ──────────────────────────────────────────────
+app = Flask(__name__)
+app.secret_key = "transparent-aid-tracker-secret-key"
+
+DATABASE = os.path.join(app.root_path, "database.db")
+QR_FOLDER = os.path.join(app.root_path, "static", "qr")
+
+# Ensure the QR folder exists
+os.makedirs(QR_FOLDER, exist_ok=True)
+
+
+# ──────────────────────────────────────────────
+# Database Helpers
+# ──────────────────────────────────────────────
+
+def get_db():
+    """Open a new database connection per-request (stored on `g`)."""
+    if "db" not in g:
+        g.db = sqlite3.connect(DATABASE)
+        g.db.row_factory = sqlite3.Row  # dict-like rows
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(exception):
+    """Close the database connection at the end of each request."""
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    """Create tables if they don't already exist."""
+    db = sqlite3.connect(DATABASE)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS aid_batches (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            aid_id          TEXT    UNIQUE NOT NULL,
+            donor_name      TEXT    NOT NULL,
+            aid_type        TEXT    NOT NULL,
+            quantity        INTEGER NOT NULL,
+            created_timestamp TEXT  NOT NULL
+        );
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS aid_transactions (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            aid_id          TEXT    NOT NULL,
+            action          TEXT    NOT NULL,
+            volunteer_name  TEXT,
+            location        TEXT,
+            latitude        REAL,
+            longitude       REAL,
+            timestamp       TEXT    NOT NULL,
+            previous_hash   TEXT    NOT NULL,
+            hash            TEXT    NOT NULL
+        );
+    """)
+    db.commit()
+    db.close()
+
+
+# ──────────────────────────────────────────────
+# Hashing Utility  (blockchain-style)
+# ──────────────────────────────────────────────
+
+def compute_hash(*parts):
+    """
+    SHA-256 hash of the concatenation of all string parts.
+    This mimics a simplified blockchain block hash.
+    """
+    raw = "".join(str(p) for p in parts)
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+# ──────────────────────────────────────────────
+# Generate Next Aid ID
+# ──────────────────────────────────────────────
+
+def next_aid_id():
+    """Return the next sequential aid ID like AID-1001, AID-1002, …"""
+    db = get_db()
+    row = db.execute("SELECT MAX(id) AS max_id FROM aid_batches").fetchone()
+    next_num = (row["max_id"] or 0) + 1001
+    return f"AID-{next_num}"
+
+
+# ──────────────────────────────────────────────
+# Routes
+# ──────────────────────────────────────────────
+
+@app.route("/")
+def index():
+    """Redirect the root URL to the dashboard."""
+    return redirect(url_for("dashboard"))
+
+
+# ──── 1) CREATE AID ──────────────────────────
+
+@app.route("/create", methods=["GET", "POST"])
+def create():
+    """
+    GET  → display the 'Create Aid Batch' form.
+    POST → validate, hash, insert, generate QR, and show result.
+    """
+    if request.method == "POST":
+        donor_name = request.form.get("donor_name", "").strip()
+        aid_type   = request.form.get("aid_type", "").strip()
+        quantity   = request.form.get("quantity", "").strip()
+
+        # ── Basic validation ──
+        if not donor_name or not aid_type or not quantity:
+            flash("All fields are required.", "error")
+            return redirect(url_for("create"))
+        try:
+            quantity = int(quantity)
+            if quantity <= 0:
+                raise ValueError
+        except ValueError:
+            flash("Quantity must be a positive integer.", "error")
+            return redirect(url_for("create"))
+
+        db = get_db()
+        aid_id    = next_aid_id()
+        timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+
+        # ── Blockchain-style hashing ──
+        previous_hash = "0"  # genesis block
+        block_hash = compute_hash(previous_hash, aid_id, donor_name, timestamp)
+
+        # ── Insert into aid_batches ──
+        db.execute(
+            """INSERT INTO aid_batches
+               (aid_id, donor_name, aid_type, quantity, created_timestamp)
+               VALUES (?, ?, ?, ?, ?)""",
+            (aid_id, donor_name, aid_type, quantity, timestamp),
+        )
+
+        # ── Insert genesis transaction ──
+        db.execute(
+            """INSERT INTO aid_transactions
+               (aid_id, action, volunteer_name, location,
+                latitude, longitude, timestamp, previous_hash, hash)
+               VALUES (?, 'CREATED', ?, ?, NULL, NULL, ?, ?, ?)""",
+            (aid_id, donor_name, "Origin", timestamp, previous_hash, block_hash),
+        )
+        db.commit()
+
+        # ── Generate QR code ──
+        qr_img = qrcode.make(aid_id)
+        qr_path = os.path.join(QR_FOLDER, f"{aid_id}.png")
+        qr_img.save(qr_path)
+
+        flash(f"Aid batch {aid_id} created successfully!", "success")
+        return render_template(
+            "create.html",
+            success=True,
+            aid_id=aid_id,
+            qr_image=f"qr/{aid_id}.png",
+        )
+
+    return render_template("create.html", success=False)
+
+
+# ──── 2) DISTRIBUTE AID ─────────────────────
+
+@app.route("/distribute/<aid_id>", methods=["GET", "POST"])
+def distribute(aid_id):
+    """
+    GET  → show the distribution form (captures geolocation via JS).
+    POST → record a DELIVERED transaction block.
+    """
+    db = get_db()
+    batch = db.execute(
+        "SELECT * FROM aid_batches WHERE aid_id = ?", (aid_id,)
+    ).fetchone()
+
+    if batch is None:
+        flash("Aid batch not found.", "error")
+        return redirect(url_for("dashboard"))
+
+    if request.method == "POST":
+        volunteer_name = request.form.get("volunteer_name", "").strip()
+        latitude       = request.form.get("latitude", "").strip()
+        longitude      = request.form.get("longitude", "").strip()
+        location       = request.form.get("location", "").strip() or "Unknown"
+
+        if not volunteer_name:
+            flash("Volunteer name is required.", "error")
+            return redirect(url_for("distribute", aid_id=aid_id))
+
+        # Parse coordinates (may be empty if user denied geolocation)
+        try:
+            lat = float(latitude) if latitude else None
+            lon = float(longitude) if longitude else None
+        except ValueError:
+            lat, lon = None, None
+
+        timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+
+        # ── Get the latest hash for this aid_id ──
+        last_tx = db.execute(
+            """SELECT hash FROM aid_transactions
+               WHERE aid_id = ? ORDER BY id DESC LIMIT 1""",
+            (aid_id,),
+        ).fetchone()
+        previous_hash = last_tx["hash"] if last_tx else "0"
+
+        block_hash = compute_hash(
+            previous_hash, aid_id, volunteer_name, location, timestamp
+        )
+
+        # ── Insert new DELIVERED transaction (never update old rows) ──
+        db.execute(
+            """INSERT INTO aid_transactions
+               (aid_id, action, volunteer_name, location,
+                latitude, longitude, timestamp, previous_hash, hash)
+               VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?)""",
+            (aid_id, volunteer_name, location, lat, lon,
+             timestamp, previous_hash, block_hash),
+        )
+        db.commit()
+
+        flash(f"Aid {aid_id} marked as delivered!", "success")
+        return redirect(url_for("dashboard"))
+
+    return render_template("distribute.html", batch=batch)
+
+
+# ──── 3) DASHBOARD ───────────────────────────
+
+@app.route("/dashboard")
+def dashboard():
+    """Overview page: total batches, deliveries, and per-batch status."""
+    db = get_db()
+
+    total_batches = db.execute(
+        "SELECT COUNT(*) AS c FROM aid_batches"
+    ).fetchone()["c"]
+
+    total_delivered = db.execute(
+        "SELECT COUNT(*) AS c FROM aid_transactions WHERE action = 'DELIVERED'"
+    ).fetchone()["c"]
+
+    # All batches with their latest action
+    batches = db.execute("""
+        SELECT b.*,
+               (SELECT t.action FROM aid_transactions t
+                WHERE t.aid_id = b.aid_id
+                ORDER BY t.id DESC LIMIT 1) AS latest_action
+        FROM aid_batches b
+        ORDER BY b.id DESC
+    """).fetchall()
+
+    return render_template(
+        "dashboard.html",
+        total_batches=total_batches,
+        total_delivered=total_delivered,
+        batches=batches,
+    )
+
+
+# ──── 4) PUBLIC LEDGER ───────────────────────
+
+@app.route("/ledger")
+def ledger():
+    """Display every transaction block — publicly viewable, no login required."""
+    db = get_db()
+    transactions = db.execute(
+        "SELECT * FROM aid_transactions ORDER BY id ASC"
+    ).fetchall()
+    return render_template("ledger.html", transactions=transactions)
+
+
+# ──── 5) VERIFY BLOCKCHAIN ──────────────────
+
+@app.route("/verify")
+def verify():
+    """
+    Re-compute each hash from its inputs and compare.
+    If any mismatch ⇒ Tampering Detected.
+    """
+    db = get_db()
+    transactions = db.execute(
+        "SELECT * FROM aid_transactions ORDER BY id ASC"
+    ).fetchall()
+
+    results = []
+    valid = True
+
+    for tx in transactions:
+        # Reconstruct the hash with the same inputs used at creation time
+        if tx["action"] == "CREATED":
+            expected = compute_hash(
+                tx["previous_hash"], tx["aid_id"],
+                tx["volunteer_name"], tx["timestamp"],
+            )
+        else:  # DELIVERED
+            expected = compute_hash(
+                tx["previous_hash"], tx["aid_id"],
+                tx["volunteer_name"], tx["location"], tx["timestamp"],
+            )
+
+        match = expected == tx["hash"]
+        if not match:
+            valid = False
+
+        results.append({
+            "id": tx["id"],
+            "aid_id": tx["aid_id"],
+            "action": tx["action"],
+            "expected_hash": expected,
+            "stored_hash": tx["hash"],
+            "match": match,
+        })
+
+    return render_template("verify.html", results=results, valid=valid)
+
+
+# ──────────────────────────────────────────────
+# Entry Point
+# ──────────────────────────────────────────────
+
+if __name__ == "__main__":
+    init_db()
+    app.run(debug=True, port=5000)

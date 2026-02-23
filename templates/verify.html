@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Verify Blockchain – Aid Tracker{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>Blockchain Verification</h1>
+    <p class="subtitle">Each transaction hash is recalculated and compared to the stored value.</p>
+</section>
+
+<!-- ──── Overall Verdict ──── -->
+<div class="card verdict-card {% if valid %}verdict-valid{% else %}verdict-tampered{% endif %}">
+    {% if valid %}
+    <div class="verdict-icon">✅</div>
+    <h2>Blockchain Valid</h2>
+    <p>All {{ results|length }} transaction hashes verified — no tampering detected.</p>
+    {% else %}
+    <div class="verdict-icon">🚨</div>
+    <h2>Tampering Detected!</h2>
+    <p>One or more hashes do not match. The ledger may have been modified.</p>
+    {% endif %}
+</div>
+
+<!-- ──── Detail Table ──── -->
+{% if results %}
+<div class="card">
+    <h2 class="card-title">Block-by-Block Results</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Aid ID</th>
+                    <th>Action</th>
+                    <th>Expected Hash</th>
+                    <th>Stored Hash</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for r in results %}
+                <tr class="{% if not r.match %}row-tampered{% endif %}">
+                    <td>{{ r.id }}</td>
+                    <td class="mono">{{ r.aid_id }}</td>
+                    <td>{{ r.action }}</td>
+                    <td class="mono hash-cell">{{ r.expected_hash[:20] }}…</td>
+                    <td class="mono hash-cell">{{ r.stored_hash[:20] }}…</td>
+                    <td>
+                        {% if r.match %}
+                        <span class="badge badge-success">✓ OK</span>
+                        {% else %}
+                        <span class="badge badge-danger">✗ MISMATCH</span>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="card empty-state">
+    <p>No transactions to verify yet.</p>
+</div>
+{% endif %}
+{% endblock %}

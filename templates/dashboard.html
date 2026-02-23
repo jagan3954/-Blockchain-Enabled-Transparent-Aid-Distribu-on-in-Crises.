@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Dashboard – Aid Tracker{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>Dashboard</h1>
+    <p class="subtitle">Overview of all humanitarian aid batches and their current status.</p>
+</section>
+
+<!-- ──── Stats Cards ──── -->
+<div class="stats-grid">
+    <div class="stat-card stat-primary">
+        <div class="stat-number">{{ total_batches }}</div>
+        <div class="stat-label">Total Batches</div>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-number">{{ total_delivered }}</div>
+        <div class="stat-label">Deliveries Recorded</div>
+    </div>
+    <div class="stat-card stat-info">
+        <div class="stat-number">{{ total_batches - total_delivered if total_batches > total_delivered else 0 }}</div>
+        <div class="stat-label">Pending / In-Transit</div>
+    </div>
+</div>
+
+<!-- ──── Batches Table ──── -->
+{% if batches %}
+<div class="card">
+    <h2 class="card-title">Aid Batches</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Aid ID</th>
+                    <th>Donor</th>
+                    <th>Type</th>
+                    <th>Qty</th>
+                    <th>Created</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for b in batches %}
+                <tr>
+                    <td class="mono">{{ b.aid_id }}</td>
+                    <td>{{ b.donor_name }}</td>
+                    <td>{{ b.aid_type }}</td>
+                    <td>{{ b.quantity }}</td>
+                    <td>{{ b.created_timestamp }}</td>
+                    <td>
+                        {% if b.latest_action == 'DELIVERED' %}
+                        <span class="badge badge-success">Delivered</span>
+                        {% else %}
+                        <span class="badge badge-pending">Created</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <a href="{{ url_for('distribute', aid_id=b.aid_id) }}"
+                            class="btn btn-sm btn-primary">Distribute</a>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% else %}
+<div class="card empty-state">
+    <p>No aid batches yet. <a href="{{ url_for('create') }}">Create one now →</a></p>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Distribute {{ batch.aid_id }} – Aid Tracker{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>Distribute Aid</h1>
+    <p class="subtitle">Record delivery for batch <span class="mono">{{ batch.aid_id }}</span>
+        &mdash; {{ batch.aid_type }} ({{ batch.quantity }} units) from {{ batch.donor_name }}.</p>
+</section>
+
+<div class="card form-card">
+    <form method="POST" action="{{ url_for('distribute', aid_id=batch.aid_id) }}" id="distributeForm">
+        <div class="form-group">
+            <label for="volunteer_name">Volunteer / Courier Name</label>
+            <input type="text" id="volunteer_name" name="volunteer_name" placeholder="Name of the person delivering"
+                required>
+        </div>
+
+        <div class="form-group">
+            <label for="location">Location Description</label>
+            <input type="text" id="location" name="location" placeholder="e.g. Camp Delta, Sector 4">
+        </div>
+
+        <!-- Hidden fields for geolocation -->
+        <input type="hidden" id="latitude" name="latitude">
+        <input type="hidden" id="longitude" name="longitude">
+
+        <div id="geo-status" class="geo-status">
+            <span class="geo-spinner"></span> Acquiring GPS coordinates…
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Confirm Delivery</button>
+    </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // ── Capture browser geolocation ──
+    (function () {
+        var status = document.getElementById('geo-status');
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                function (pos) {
+                    document.getElementById('latitude').value = pos.coords.latitude;
+                    document.getElementById('longitude').value = pos.coords.longitude;
+                    status.innerHTML = '📍 Location captured: ' +
+                        pos.coords.latitude.toFixed(5) + ', ' +
+                        pos.coords.longitude.toFixed(5);
+                    status.classList.add('geo-success');
+                },
+                function (err) {
+                    status.innerHTML = '⚠️ Geolocation unavailable — delivery will proceed without coordinates.';
+                    status.classList.add('geo-warn');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        } else {
+            status.innerHTML = '⚠️ Browser does not support geolocation.';
+            status.classList.add('geo-warn');
+        }
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Create Aid Batch – Aid Tracker{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>Create Aid Batch</h1>
+    <p class="subtitle">Register a new humanitarian aid package and generate its tracking QR code.</p>
+</section>
+
+{% if success %}
+<!-- ──── Success Card ──── -->
+<div class="card success-card">
+    <div class="success-icon">✅</div>
+    <h2>Batch <span class="mono">{{ aid_id }}</span> Created!</h2>
+    <p>Scan the QR code below to track this aid batch throughout its journey.</p>
+    <img src="{{ url_for('static', filename=qr_image) }}" alt="QR Code for {{ aid_id }}" class="qr-image">
+    <div class="card-actions">
+        <a href="{{ url_for('distribute', aid_id=aid_id) }}" class="btn btn-primary">Distribute This Batch</a>
+        <a href="{{ url_for('create') }}" class="btn btn-secondary">Create Another</a>
+    </div>
+</div>
+
+{% else %}
+<!-- ──── Create Form ──── -->
+<div class="card form-card">
+    <form method="POST" action="{{ url_for('create') }}" id="createForm">
+        <div class="form-group">
+            <label for="donor_name">Donor Name</label>
+            <input type="text" id="donor_name" name="donor_name" placeholder="e.g. UNICEF, Red Cross" required>
+        </div>
+
+        <div class="form-group">
+            <label for="aid_type">Aid Type</label>
+            <input type="text" id="aid_type" name="aid_type" placeholder="e.g. Food, Medicine, Clothing" required>
+        </div>
+
+        <div class="form-group">
+            <label for="quantity">Quantity</label>
+            <input type="number" id="quantity" name="quantity" min="1" placeholder="Number of units" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Generate Aid Batch</button>
+    </form>
+</div>
+{% endif %}
+{% endblock %}
