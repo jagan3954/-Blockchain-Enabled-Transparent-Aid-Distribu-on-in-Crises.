@@ -291,10 +291,13 @@ def dashboard():
 def ledger():
     """Display every transaction block — publicly viewable, no login required."""
     db = get_db()
-    transactions = db.execute(
-        "SELECT * FROM aid_transactions ORDER BY id ASC"
+    created = db.execute(
+        "SELECT * FROM aid_transactions WHERE action = 'CREATED' ORDER BY id ASC"
     ).fetchall()
-    return render_template("ledger.html", transactions=transactions)
+    delivered = db.execute(
+        "SELECT * FROM aid_transactions WHERE action = 'DELIVERED' ORDER BY id ASC"
+    ).fetchall()
+    return render_template("ledger.html", created=created, delivered=delivered)
 
 
 # ──── 5) VERIFY BLOCKCHAIN ──────────────────
@@ -310,7 +313,8 @@ def verify():
         "SELECT * FROM aid_transactions ORDER BY id ASC"
     ).fetchall()
 
-    results = []
+    created_results = []
+    delivered_results = []
     valid = True
 
     for tx in transactions:
@@ -330,16 +334,26 @@ def verify():
         if not match:
             valid = False
 
-        results.append({
+        entry = {
             "id": tx["id"],
             "aid_id": tx["aid_id"],
             "action": tx["action"],
             "expected_hash": expected,
             "stored_hash": tx["hash"],
             "match": match,
-        })
+        }
 
-    return render_template("verify.html", results=results, valid=valid)
+        if tx["action"] == "CREATED":
+            created_results.append(entry)
+        else:
+            delivered_results.append(entry)
+
+    return render_template(
+        "verify.html",
+        created_results=created_results,
+        delivered_results=delivered_results,
+        valid=valid,
+    )
 
 
 # ──────────────────────────────────────────────

@@ -12,7 +12,8 @@
     {% if valid %}
     <div class="verdict-icon">✅</div>
     <h2>Blockchain Valid</h2>
-    <p>All {{ results|length }} transaction hashes verified — no tampering detected.</p>
+    <p>All {{ created_results|length + delivered_results|length }} transaction hashes verified — no tampering detected.
+    </p>
     {% else %}
     <div class="verdict-icon">🚨</div>
     <h2>Tampering Detected!</h2>
@@ -20,46 +21,94 @@
     {% endif %}
 </div>
 
-<!-- ──── Detail Table ──── -->
-{% if results %}
-<div class="card">
-    <h2 class="card-title">Block-by-Block Results</h2>
-    <div class="table-wrap">
-        <table>
-            <thead>
-                <tr>
-                    <th>#</th>
-                    <th>Aid ID</th>
-                    <th>Action</th>
-                    <th>Expected Hash</th>
-                    <th>Stored Hash</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for r in results %}
-                <tr class="{% if not r.match %}row-tampered{% endif %}">
-                    <td>{{ r.id }}</td>
-                    <td class="mono">{{ r.aid_id }}</td>
-                    <td>{{ r.action }}</td>
-                    <td class="mono hash-cell">{{ r.expected_hash[:20] }}…</td>
-                    <td class="mono hash-cell">{{ r.stored_hash[:20] }}…</td>
-                    <td>
-                        {% if r.match %}
-                        <span class="badge badge-success">✓ OK</span>
-                        {% else %}
-                        <span class="badge badge-danger">✗ MISMATCH</span>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+<!-- ──── Two-Column Verification ──── -->
+<div class="two-col-grid">
+
+    <!-- ──── CREATED Column ──── -->
+    <div class="col-section">
+        <h2 class="col-heading col-heading-created">📦 Created Blocks</h2>
+        {% if created_results %}
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Aid ID</th>
+                            <th>Expected Hash</th>
+                            <th>Stored Hash</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in created_results %}
+                        <tr class="{% if not r.match %}row-tampered{% endif %}">
+                            <td>{{ r.id }}</td>
+                            <td class="mono">{{ r.aid_id }}</td>
+                            <td class="mono hash-cell">{{ r.expected_hash[:20] }}…</td>
+                            <td class="mono hash-cell">{{ r.stored_hash[:20] }}…</td>
+                            <td>
+                                {% if r.match %}
+                                <span class="badge badge-success">✓ OK</span>
+                                {% else %}
+                                <span class="badge badge-danger">✗ MISMATCH</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="card empty-state">
+            <p>No created blocks to verify.</p>
+        </div>
+        {% endif %}
     </div>
+
+    <!-- ──── DELIVERED Column ──── -->
+    <div class="col-section">
+        <h2 class="col-heading col-heading-delivered">🚚 Delivered Blocks</h2>
+        {% if delivered_results %}
+        <div class="card">
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Aid ID</th>
+                            <th>Expected Hash</th>
+                            <th>Stored Hash</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for r in delivered_results %}
+                        <tr class="{% if not r.match %}row-tampered{% endif %}">
+                            <td>{{ r.id }}</td>
+                            <td class="mono">{{ r.aid_id }}</td>
+                            <td class="mono hash-cell">{{ r.expected_hash[:20] }}…</td>
+                            <td class="mono hash-cell">{{ r.stored_hash[:20] }}…</td>
+                            <td>
+                                {% if r.match %}
+                                <span class="badge badge-success">✓ OK</span>
+                                {% else %}
+                                <span class="badge badge-danger">✗ MISMATCH</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% else %}
+        <div class="card empty-state">
+            <p>No delivered blocks to verify.</p>
+        </div>
+        {% endif %}
+    </div>
+
 </div>
-{% else %}
-<div class="card empty-state">
-    <p>No transactions to verify yet.</p>
-</div>
-{% endif %}
 {% endblock %}

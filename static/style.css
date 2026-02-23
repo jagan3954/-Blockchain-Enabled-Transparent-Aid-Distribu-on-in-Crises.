@@ -3,36 +3,38 @@
    ============================================ */
 
 /* ── Reset & Base ────────────────────────── */
-*, *::before, *::after {
+*,
+*::before,
+*::after {
     margin: 0;
     padding: 0;
     box-sizing: border-box;
 }
 
 :root {
-    --primary:       #4f46e5;
+    --primary: #4f46e5;
     --primary-light: #6366f1;
-    --primary-dark:  #3730a3;
-    --success:       #10b981;
+    --primary-dark: #3730a3;
+    --success: #10b981;
     --success-light: #d1fae5;
-    --warning:       #f59e0b;
+    --warning: #f59e0b;
     --warning-light: #fef3c7;
-    --danger:        #ef4444;
-    --danger-light:  #fee2e2;
-    --info:          #3b82f6;
-    --info-light:    #dbeafe;
+    --danger: #ef4444;
+    --danger-light: #fee2e2;
+    --info: #3b82f6;
+    --info-light: #dbeafe;
 
-    --bg:            #f1f5f9;
-    --surface:       #ffffff;
-    --text:          #1e293b;
-    --text-muted:    #64748b;
-    --border:        #e2e8f0;
+    --bg: #f1f5f9;
+    --surface: #ffffff;
+    --text: #1e293b;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
 
-    --radius:        12px;
-    --radius-sm:     8px;
-    --shadow:        0 1px 3px rgba(0,0,0,.06), 0 4px 12px rgba(0,0,0,.04);
-    --shadow-lg:     0 4px 24px rgba(0,0,0,.08);
-    --transition:    .2s ease;
+    --radius: 12px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(0, 0, 0, .06), 0 4px 12px rgba(0, 0, 0, .04);
+    --shadow-lg: 0 4px 24px rgba(0, 0, 0, .08);
+    --transition: .2s ease;
 }
 
 html {
@@ -107,7 +109,7 @@ body {
 
 /* ── Container ───────────────────────────── */
 .container {
-    max-width: 960px;
+    max-width: 1200px;
     margin: 0 auto;
     padding: 2rem 1.5rem;
     flex: 1;
@@ -171,9 +173,17 @@ body {
     box-shadow: var(--shadow-lg);
 }
 
-.stat-primary { border-top-color: var(--primary); }
-.stat-success { border-top-color: var(--success); }
-.stat-info    { border-top-color: var(--info); }
+.stat-primary {
+    border-top-color: var(--primary);
+}
+
+.stat-success {
+    border-top-color: var(--success);
+}
+
+.stat-info {
+    border-top-color: var(--info);
+}
 
 .stat-number {
     font-size: 2.2rem;
@@ -181,9 +191,17 @@ body {
     line-height: 1;
 }
 
-.stat-primary .stat-number { color: var(--primary); }
-.stat-success .stat-number { color: var(--success); }
-.stat-info    .stat-number { color: var(--info); }
+.stat-primary .stat-number {
+    color: var(--primary);
+}
+
+.stat-success .stat-number {
+    color: var(--success);
+}
+
+.stat-info .stat-number {
+    color: var(--info);
+}
 
 .stat-label {
     font-size: .85rem;
@@ -260,6 +278,7 @@ body {
     background: var(--primary);
     color: #fff;
 }
+
 .btn-primary:hover {
     background: var(--primary-dark);
 }
@@ -269,6 +288,7 @@ body {
     color: var(--text);
     border: 1px solid var(--border);
 }
+
 .btn-secondary:hover {
     background: #e2e8f0;
 }
@@ -409,6 +429,34 @@ tbody tr:hover {
 }
 
 
+/* ── Two-Column Layout (Ledger & Verify) ── */
+.two-col-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+    align-items: start;
+}
+
+.col-section {
+    min-width: 0;
+}
+
+.col-heading {
+    font-size: 1.15rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+    padding-bottom: .6rem;
+    border-bottom: 3px solid var(--border);
+}
+
+.col-heading-created {
+    border-bottom-color: var(--warning);
+}
+
+.col-heading-delivered {
+    border-bottom-color: var(--success);
+}
+
 /* ── Ledger Grid ─────────────────────────── */
 .ledger-grid {
     display: grid;
@@ -539,14 +587,16 @@ tbody tr:hover {
     display: inline-block;
     width: 14px;
     height: 14px;
-    border: 2px solid rgba(59,130,246,.3);
+    border: 2px solid rgba(59, 130, 246, .3);
     border-top-color: var(--info);
     border-radius: 50%;
     animation: spin .7s linear infinite;
 }
 
 @keyframes spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 
@@ -587,6 +637,12 @@ tbody tr:hover {
 
 
 /* ── Responsive ──────────────────────────── */
+@media (max-width: 900px) {
+    .two-col-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 @media (max-width: 640px) {
     .navbar {
         flex-direction: column;

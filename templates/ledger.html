@@ -7,36 +7,74 @@
     <p class="subtitle">Every transaction block is publicly viewable — full transparency, no login required.</p>
 </section>
 
-{% if transactions %}
-<div class="ledger-grid">
-    {% for tx in transactions %}
-    <div class="ledger-block">
-        <div class="block-header">
-            <span class="block-number">#{{ tx.id }}</span>
-            <span class="badge {% if tx.action == 'DELIVERED' %}badge-success{% else %}badge-pending{% endif %}">
-                {{ tx.action }}
-            </span>
-        </div>
-        <div class="block-body">
-            <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
-            <div class="block-row"><span class="label">Person</span><span>{{ tx.volunteer_name or '—' }}</span></div>
-            <div class="block-row"><span class="label">Location</span><span>{{ tx.location or '—' }}</span></div>
-            <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
-            <div class="block-row hash-row">
-                <span class="label">Prev Hash</span>
-                <span class="mono hash-value">{{ tx.previous_hash[:16] }}…</span>
+<div class="two-col-grid">
+
+    <!-- ──── CREATED Column ──── -->
+    <div class="col-section">
+        <h2 class="col-heading col-heading-created">📦 Created Batches</h2>
+        {% if created %}
+        {% for tx in created %}
+        <div class="ledger-block">
+            <div class="block-header">
+                <span class="block-number">#{{ tx.id }}</span>
+                <span class="badge badge-pending">CREATED</span>
             </div>
-            <div class="block-row hash-row">
-                <span class="label">Hash</span>
-                <span class="mono hash-value">{{ tx.hash[:16] }}…</span>
+            <div class="block-body">
+                <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
+                <div class="block-row"><span class="label">Donor</span><span>{{ tx.volunteer_name or '—' }}</span></div>
+                <div class="block-row"><span class="label">Location</span><span>{{ tx.location or '—' }}</span></div>
+                <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
+                <div class="block-row hash-row">
+                    <span class="label">Prev Hash</span>
+                    <span class="mono hash-value">{{ tx.previous_hash[:16] }}…</span>
+                </div>
+                <div class="block-row hash-row">
+                    <span class="label">Hash</span>
+                    <span class="mono hash-value">{{ tx.hash[:16] }}…</span>
+                </div>
             </div>
         </div>
+        {% endfor %}
+        {% else %}
+        <div class="card empty-state">
+            <p>No created batches yet.</p>
+        </div>
+        {% endif %}
     </div>
-    {% endfor %}
+
+    <!-- ──── DELIVERED Column ──── -->
+    <div class="col-section">
+        <h2 class="col-heading col-heading-delivered">🚚 Delivered Batches</h2>
+        {% if delivered %}
+        {% for tx in delivered %}
+        <div class="ledger-block">
+            <div class="block-header">
+                <span class="block-number">#{{ tx.id }}</span>
+                <span class="badge badge-success">DELIVERED</span>
+            </div>
+            <div class="block-body">
+                <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
+                <div class="block-row"><span class="label">Volunteer</span><span>{{ tx.volunteer_name or '—' }}</span>
+                </div>
+                <div class="block-row"><span class="label">Location</span><span>{{ tx.location or '—' }}</span></div>
+                <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
+                <div class="block-row hash-row">
+                    <span class="label">Prev Hash</span>
+                    <span class="mono hash-value">{{ tx.previous_hash[:16] }}…</span>
+                </div>
+                <div class="block-row hash-row">
+                    <span class="label">Hash</span>
+                    <span class="mono hash-value">{{ tx.hash[:16] }}…</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="card empty-state">
+            <p>No deliveries recorded yet.</p>
+        </div>
+        {% endif %}
+    </div>
+
 </div>
-{% else %}
-<div class="card empty-state">
-    <p>No transactions recorded yet.</p>
-</div>
-{% endif %}
 {% endblock %}
