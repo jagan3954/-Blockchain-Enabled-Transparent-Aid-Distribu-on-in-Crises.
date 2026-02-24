@@ -368,6 +368,47 @@ tbody tr:hover {
     color: #991b1b;
 }
 
+.badge-partial {
+    background: var(--info-light);
+    color: #1e40af;
+}
+
+
+/* ── Remaining Stock Card ────────────────── */
+.remaining-card {
+    max-width: 520px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.remaining-info {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.remaining-label {
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    font-size: .82rem;
+    letter-spacing: .03em;
+}
+
+.remaining-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.text-danger {
+    color: var(--danger) !important;
+}
+
+.text-muted {
+    color: var(--text-muted);
+}
+
 
 /* ── Alerts / Flash Messages ─────────────── */
 .alert {
@@ -622,6 +663,153 @@ tbody tr:hover {
 .mono {
     font-family: 'SF Mono', 'Cascadia Code', 'Fira Code', monospace;
     font-size: .88em;
+}
+
+/* ── Distributor Scanner ────────────────────── */
+.scanner-card {
+    max-width: 520px;
+    margin-left: auto;
+    margin-right: auto;
+    text-align: center;
+}
+
+.scanner-viewport {
+    width: 100%;
+    max-width: 400px;
+    margin: 1rem auto;
+    border-radius: var(--radius);
+    overflow: hidden;
+    border: 2px dashed var(--border);
+    background: #0f172a;
+    min-height: 280px;
+}
+
+.scanner-hint {
+    font-size: .85rem;
+    color: var(--text-muted);
+    margin-top: .5rem;
+}
+
+.product-details-card {
+    max-width: 520px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.product-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding-bottom: .75rem;
+    border-bottom: 2px solid var(--border);
+}
+
+.product-aid-id {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.product-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .75rem;
+}
+
+.product-field {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+}
+
+.product-label {
+    font-size: .78rem;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: .03em;
+}
+
+.product-value {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* ── Manual Entry Row ───────────────────────── */
+.manual-entry-row {
+    display: flex;
+    gap: .75rem;
+    align-items: center;
+}
+
+.manual-entry-row input {
+    flex: 1;
+    padding: .7rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: .95rem;
+    font-family: inherit;
+    background: var(--surface);
+    color: var(--text);
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.manual-entry-row input:focus {
+    outline: none;
+    border-color: var(--primary-light);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, .15);
+}
+
+/* ── Upload Zone ────────────────────────────── */
+.upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    color: var(--text-muted);
+    transition: border-color var(--transition), background var(--transition);
+    cursor: pointer;
+}
+
+.upload-zone.drag-over {
+    border-color: var(--primary);
+    background: rgba(99, 102, 241, .06);
+}
+
+.upload-icon {
+    font-size: 2.5rem;
+    margin-bottom: .5rem;
+}
+
+.upload-zone p {
+    margin-bottom: 1rem;
+    font-size: .9rem;
+}
+
+/* ── Manual Entry ───────────────────────────── */
+.manual-entry {
+    max-width: 380px;
+    margin: 1.5rem auto;
+}
+
+/* ── QR Thumbnail (Dashboard) ───────────────── */
+.qr-thumb {
+    width: 48px;
+    height: 48px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: #fff;
+    padding: 2px;
+    transition: transform var(--transition), box-shadow var(--transition);
+}
+
+.qr-thumb:hover {
+    transform: scale(1.8);
+    box-shadow: var(--shadow-lg);
+    z-index: 10;
+    position: relative;
 }
 
 

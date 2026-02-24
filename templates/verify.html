@@ -43,7 +43,7 @@
                     <tbody>
                         {% for r in created_results %}
                         <tr class="{% if not r.match %}row-tampered{% endif %}">
-                            <td>{{ r.id }}</td>
+                            <td>{{ loop.index }}</td>
                             <td class="mono">{{ r.aid_id }}</td>
                             <td class="mono hash-cell">{{ r.expected_hash[:20] }}…</td>
                             <td class="mono hash-cell">{{ r.stored_hash[:20] }}…</td>
@@ -86,7 +86,7 @@
                     <tbody>
                         {% for r in delivered_results %}
                         <tr class="{% if not r.match %}row-tampered{% endif %}">
-                            <td>{{ r.id }}</td>
+                            <td>{{ loop.index }}</td>
                             <td class="mono">{{ r.aid_id }}</td>
                             <td class="mono hash-cell">{{ r.expected_hash[:20] }}…</td>
                             <td class="mono hash-cell">{{ r.stored_hash[:20] }}…</td>

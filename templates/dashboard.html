@@ -17,10 +17,6 @@
         <div class="stat-number">{{ total_delivered }}</div>
         <div class="stat-label">Deliveries Recorded</div>
     </div>
-    <div class="stat-card stat-info">
-        <div class="stat-number">{{ total_batches - total_delivered if total_batches > total_delivered else 0 }}</div>
-        <div class="stat-label">Pending / In-Transit</div>
-    </div>
 </div>
 
 <!-- ──── Batches Table ──── -->
@@ -34,30 +30,54 @@
                     <th>Aid ID</th>
                     <th>Donor</th>
                     <th>Type</th>
-                    <th>Qty</th>
+                    <th>Total Qty</th>
+                    <th>Delivered</th>
+                    <th>Remaining</th>
                     <th>Created</th>
                     <th>Status</th>
+                    <th>QR Code</th>
                     <th>Action</th>
                 </tr>
             </thead>
             <tbody>
                 {% for b in batches %}
+                {% set remaining = b.quantity - b.delivered_qty %}
                 <tr>
                     <td class="mono">{{ b.aid_id }}</td>
                     <td>{{ b.donor_name }}</td>
                     <td>{{ b.aid_type }}</td>
                     <td>{{ b.quantity }}</td>
+                    <td>{{ b.delivered_qty }}</td>
+                    <td>
+                        {% if remaining == 0 %}
+                        <span class="badge badge-success">0</span>
+                        {% else %}
+                        <span class="badge badge-pending">{{ remaining }}</span>
+                        {% endif %}
+                    </td>
                     <td>{{ b.created_timestamp }}</td>
                     <td>
-                        {% if b.latest_action == 'DELIVERED' %}
-                        <span class="badge badge-success">Delivered</span>
+                        {% if remaining == 0 %}
+                        <span class="badge badge-success">Fully Delivered</span>
+                        {% elif b.delivered_qty > 0 %}
+                        <span class="badge badge-partial">Partial</span>
                         {% else %}
                         <span class="badge badge-pending">Created</span>
                         {% endif %}
                     </td>
                     <td>
+                        <a href="{{ url_for('distributor') }}?aid_id={{ b.aid_id }}" title="View QR / Distribute">
+                            <img src="{{ url_for('static', filename='qr/' + b.aid_id + '.png') }}" class="qr-thumb"
+                                alt="QR {{ b.aid_id }}">
+                        </a>
+                    </td>
+                    <td>
+                        {% if remaining > 0 %}
                         <a href="{{ url_for('distribute', aid_id=b.aid_id) }}"
                             class="btn btn-sm btn-primary">Distribute</a>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
                     </td>
                 </tr>
                 {% endfor %}

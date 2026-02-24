@@ -16,12 +16,13 @@
         {% for tx in created %}
         <div class="ledger-block">
             <div class="block-header">
-                <span class="block-number">#{{ tx.id }}</span>
+                <span class="block-number">#{{ loop.index }}</span>
                 <span class="badge badge-pending">CREATED</span>
             </div>
             <div class="block-body">
                 <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
                 <div class="block-row"><span class="label">Donor</span><span>{{ tx.volunteer_name or '—' }}</span></div>
+                <div class="block-row"><span class="label">Quantity</span><span>{{ tx.quantity }} units</span></div>
                 <div class="block-row"><span class="label">Location</span><span>{{ tx.location or '—' }}</span></div>
                 <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
                 <div class="block-row hash-row">
@@ -49,13 +50,14 @@
         {% for tx in delivered %}
         <div class="ledger-block">
             <div class="block-header">
-                <span class="block-number">#{{ tx.id }}</span>
+                <span class="block-number">#{{ loop.index }}</span>
                 <span class="badge badge-success">DELIVERED</span>
             </div>
             <div class="block-body">
                 <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
                 <div class="block-row"><span class="label">Volunteer</span><span>{{ tx.volunteer_name or '—' }}</span>
                 </div>
+                <div class="block-row"><span class="label">Quantity</span><span>{{ tx.quantity }} units</span></div>
                 <div class="block-row"><span class="label">Location</span><span>{{ tx.location or '—' }}</span></div>
                 <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
                 <div class="block-row hash-row">

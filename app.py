@@ -76,6 +76,7 @@ def init_db():
             location        TEXT,
             latitude        REAL,
             longitude       REAL,
+            quantity        INTEGER NOT NULL DEFAULT 0,
             timestamp       TEXT    NOT NULL,
             previous_hash   TEXT    NOT NULL,
             hash            TEXT    NOT NULL
@@ -161,13 +162,13 @@ def create():
             (aid_id, donor_name, aid_type, quantity, timestamp),
         )
 
-        # ── Insert genesis transaction ──
+        # ── Insert genesis transaction (with full quantity) ──
         db.execute(
             """INSERT INTO aid_transactions
                (aid_id, action, volunteer_name, location,
-                latitude, longitude, timestamp, previous_hash, hash)
-               VALUES (?, 'CREATED', ?, ?, NULL, NULL, ?, ?, ?)""",
-            (aid_id, donor_name, "Origin", timestamp, previous_hash, block_hash),
+                latitude, longitude, quantity, timestamp, previous_hash, hash)
+               VALUES (?, 'CREATED', ?, ?, NULL, NULL, ?, ?, ?, ?)""",
+            (aid_id, donor_name, "Origin", quantity, timestamp, previous_hash, block_hash),
         )
         db.commit()
 
@@ -193,7 +194,7 @@ def create():
 def distribute(aid_id):
     """
     GET  → show the distribution form (captures geolocation via JS).
-    POST → record a DELIVERED transaction block.
+    POST → record a DELIVERED transaction block with partial quantity.
     """
     db = get_db()
     batch = db.execute(
@@ -204,14 +205,38 @@ def distribute(aid_id):
         flash("Aid batch not found.", "error")
         return redirect(url_for("dashboard"))
 
+    # ── Calculate remaining quantity ──
+    total_qty = batch["quantity"]
+    delivered_row = db.execute(
+        """SELECT COALESCE(SUM(quantity), 0) AS delivered
+           FROM aid_transactions
+           WHERE aid_id = ? AND action = 'DELIVERED'""",
+        (aid_id,),
+    ).fetchone()
+    remaining_qty = total_qty - delivered_row["delivered"]
+
     if request.method == "POST":
         volunteer_name = request.form.get("volunteer_name", "").strip()
         latitude       = request.form.get("latitude", "").strip()
         longitude      = request.form.get("longitude", "").strip()
         location       = request.form.get("location", "").strip() or "Unknown"
+        dist_qty       = request.form.get("quantity", "").strip()
 
+        # ── Validation ──
         if not volunteer_name:
             flash("Volunteer name is required.", "error")
+            return redirect(url_for("distribute", aid_id=aid_id))
+
+        try:
+            dist_qty = int(dist_qty)
+            if dist_qty <= 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            flash("Quantity must be a positive integer.", "error")
+            return redirect(url_for("distribute", aid_id=aid_id))
+
+        if dist_qty > remaining_qty:
+            flash(f"Only {remaining_qty} units remaining. Cannot distribute {dist_qty}.", "error")
             return redirect(url_for("distribute", aid_id=aid_id))
 
         # Parse coordinates (may be empty if user denied geolocation)
@@ -239,17 +264,17 @@ def distribute(aid_id):
         db.execute(
             """INSERT INTO aid_transactions
                (aid_id, action, volunteer_name, location,
-                latitude, longitude, timestamp, previous_hash, hash)
-               VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?)""",
+                latitude, longitude, quantity, timestamp, previous_hash, hash)
+               VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?, ?)""",
             (aid_id, volunteer_name, location, lat, lon,
-             timestamp, previous_hash, block_hash),
+             dist_qty, timestamp, previous_hash, block_hash),
         )
         db.commit()
 
-        flash(f"Aid {aid_id} marked as delivered!", "success")
+        flash(f"{dist_qty} units of {aid_id} delivered to {volunteer_name}!", "success")
         return redirect(url_for("dashboard"))
 
-    return render_template("distribute.html", batch=batch)
+    return render_template("distribute.html", batch=batch, remaining_qty=remaining_qty)
 
 
 # ──── 3) DASHBOARD ───────────────────────────
@@ -267,9 +292,13 @@ def dashboard():
         "SELECT COUNT(*) AS c FROM aid_transactions WHERE action = 'DELIVERED'"
     ).fetchone()["c"]
 
-    # All batches with their latest action
+    # All batches with delivered qty and remaining qty
     batches = db.execute("""
         SELECT b.*,
+               COALESCE(
+                   (SELECT SUM(t.quantity) FROM aid_transactions t
+                    WHERE t.aid_id = b.aid_id AND t.action = 'DELIVERED'), 0
+               ) AS delivered_qty,
                (SELECT t.action FROM aid_transactions t
                 WHERE t.aid_id = b.aid_id
                 ORDER BY t.id DESC LIMIT 1) AS latest_action
@@ -356,10 +385,128 @@ def verify():
     )
 
 
+# ──── 6) DISTRIBUTOR (QR SCAN → DISTRIBUTE) ──
+
+@app.route("/distributor")
+def distributor():
+    """Render the QR-code scanner page for distributors."""
+    return render_template("distributor.html")
+
+
+@app.route("/api/lookup/<aid_id>")
+def api_lookup(aid_id):
+    """Return batch info as JSON so the scanner page can populate the form."""
+    db = get_db()
+    batch = db.execute(
+        "SELECT * FROM aid_batches WHERE aid_id = ?", (aid_id,)
+    ).fetchone()
+
+    if batch is None:
+        return jsonify({"error": "Aid batch not found."}), 404
+
+    delivered_row = db.execute(
+        """SELECT COALESCE(SUM(quantity), 0) AS delivered
+           FROM aid_transactions
+           WHERE aid_id = ? AND action = 'DELIVERED'""",
+        (aid_id,),
+    ).fetchone()
+    remaining = batch["quantity"] - delivered_row["delivered"]
+
+    return jsonify({
+        "aid_id": batch["aid_id"],
+        "donor_name": batch["donor_name"],
+        "aid_type": batch["aid_type"],
+        "quantity": batch["quantity"],
+        "delivered": delivered_row["delivered"],
+        "remaining": remaining,
+    })
+
+
+@app.route("/distributor/deliver", methods=["POST"])
+def distributor_deliver():
+    """Handle the delivery form submitted from the distributor scanner page."""
+    aid_id         = request.form.get("aid_id", "").strip()
+    volunteer_name = request.form.get("volunteer_name", "").strip()
+    latitude       = request.form.get("latitude", "").strip()
+    longitude      = request.form.get("longitude", "").strip()
+    location       = request.form.get("location", "").strip() or "Unknown"
+    dist_qty       = request.form.get("quantity", "").strip()
+
+    db = get_db()
+    batch = db.execute(
+        "SELECT * FROM aid_batches WHERE aid_id = ?", (aid_id,)
+    ).fetchone()
+
+    if batch is None:
+        flash("Aid batch not found.", "error")
+        return redirect(url_for("distributor"))
+
+    # Calculate remaining
+    delivered_row = db.execute(
+        """SELECT COALESCE(SUM(quantity), 0) AS delivered
+           FROM aid_transactions
+           WHERE aid_id = ? AND action = 'DELIVERED'""",
+        (aid_id,),
+    ).fetchone()
+    remaining_qty = batch["quantity"] - delivered_row["delivered"]
+
+    if not volunteer_name:
+        flash("Volunteer name is required.", "error")
+        return redirect(url_for("distributor"))
+
+    try:
+        dist_qty = int(dist_qty)
+        if dist_qty <= 0:
+            raise ValueError
+    except (ValueError, TypeError):
+        flash("Quantity must be a positive integer.", "error")
+        return redirect(url_for("distributor"))
+
+    if dist_qty > remaining_qty:
+        flash(f"Only {remaining_qty} units remaining. Cannot distribute {dist_qty}.", "error")
+        return redirect(url_for("distributor"))
+
+    try:
+        lat = float(latitude) if latitude else None
+        lon = float(longitude) if longitude else None
+    except ValueError:
+        lat, lon = None, None
+
+    timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+
+    last_tx = db.execute(
+        """SELECT hash FROM aid_transactions
+           WHERE aid_id = ? ORDER BY id DESC LIMIT 1""",
+        (aid_id,),
+    ).fetchone()
+    previous_hash = last_tx["hash"] if last_tx else "0"
+
+    block_hash = compute_hash(
+        previous_hash, aid_id, volunteer_name, location, timestamp
+    )
+
+    db.execute(
+        """INSERT INTO aid_transactions
+           (aid_id, action, volunteer_name, location,
+            latitude, longitude, quantity, timestamp, previous_hash, hash)
+           VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (aid_id, volunteer_name, location, lat, lon,
+         dist_qty, timestamp, previous_hash, block_hash),
+    )
+    db.commit()
+
+    flash(f"{dist_qty} units of {aid_id} delivered by {volunteer_name}!", "success")
+    return redirect(url_for("distributor"))
+
+
 # ──────────────────────────────────────────────
 # Entry Point
 # ──────────────────────────────────────────────
 
+#if __name__ == "__main__":
+ #   init_db()
+#    app.run(debug=True, port=5000)
+   # app.run(debug=True, host="0.0.0.0", port=5000)
 if __name__ == "__main__":
     init_db()
-    app.run(debug=True, port=5000)
+    app.run(host="0.0.0.0", port=5000, debug=False)

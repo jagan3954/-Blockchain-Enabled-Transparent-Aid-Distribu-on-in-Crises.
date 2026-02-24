@@ -1,16 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Transparent Aid Tracker{% endblock %}</title>
-    <meta name="description" content="Track humanitarian aid distribution with blockchain-style transparency and immutable records.">
+    <meta name="description"
+        content="Track humanitarian aid distribution with blockchain-style transparency and immutable records.">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
     <!-- Google Font: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
+
 <body>
 
     <!-- ───── Navigation ───── -->
@@ -19,8 +22,12 @@
             <span class="brand-icon">🛡️</span> Aid Tracker
         </a>
         <div class="nav-links">
-            <a href="{{ url_for('dashboard') }}" class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
-            <a href="{{ url_for('create') }}" class="{% if request.endpoint == 'create' %}active{% endif %}">Create&nbsp;Aid</a>
+            <a href="{{ url_for('dashboard') }}"
+                class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="{{ url_for('create') }}"
+                class="{% if request.endpoint == 'create' %}active{% endif %}">Create&nbsp;Aid</a>
+            <a href="{{ url_for('distributor') }}"
+                class="{% if request.endpoint == 'distributor' %}active{% endif %}">Distributor</a>
             <a href="{{ url_for('ledger') }}" class="{% if request.endpoint == 'ledger' %}active{% endif %}">Ledger</a>
             <a href="{{ url_for('verify') }}" class="{% if request.endpoint == 'verify' %}active{% endif %}">Verify</a>
         </div>
@@ -30,9 +37,9 @@
     <div class="container">
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
-            {% for category, message in messages %}
-                <div class="alert alert-{{ category }}">{{ message }}</div>
-            {% endfor %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
         {% endif %}
         {% endwith %}
 
@@ -46,4 +53,5 @@
 
     {% block scripts %}{% endblock %}
 </body>
+
 </html>

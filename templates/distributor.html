@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+{% block title %}Distributor Scanner – Aid Tracker{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>📦 Distributor Scanner</h1>
+    <p class="subtitle">Scan a QR code or enter an Aid ID to identify the batch, then record delivery.</p>
+</section>
+
+<!-- ── Scanner + Manual Entry ── -->
+<div id="scanner-section">
+    <div class="card scanner-card">
+        <h2 class="card-title">📷 Scan QR Code</h2>
+        <div id="qr-reader" class="scanner-viewport"></div>
+        <p class="scanner-hint" id="camera-hint">Point your camera at an Aid Tracker QR code</p>
+    </div>
+
+    <!-- Manual AID input — always visible below camera -->
+    <div class="card form-card">
+        <h2 class="card-title">⌨️ Or Enter Aid ID Manually</h2>
+        <div class="manual-entry-row">
+            <input type="text" id="manual-aid-id" placeholder="e.g. AID-1001" style="text-transform:uppercase; flex:1;">
+            <button class="btn btn-primary" onclick="lookupManual()" id="lookup-btn">🔍 Look Up</button>
+        </div>
+    </div>
+
+    <!-- Upload QR image option -->
+    <div class="card form-card">
+        <h2 class="card-title">📁 Or Upload QR Code Image</h2>
+        <div class="upload-zone" id="upload-zone">
+            <div class="upload-icon">📤</div>
+            <p>Drag & drop a QR image here, or click to browse</p>
+            <input type="file" id="qr-file-input" accept="image/*" style="display:none;">
+            <button class="btn btn-secondary" onclick="document.getElementById('qr-file-input').click()">
+                Choose Image
+            </button>
+        </div>
+        <div id="upload-preview" style="display:none; text-align:center; margin-top:1rem;">
+            <img id="upload-img" style="max-width:200px; border-radius:8px; border:1px solid var(--border);">
+            <p class="scanner-hint" id="upload-status">Processing…</p>
+        </div>
+    </div>
+</div>
+
+<!-- ── Product Details + Form (hidden until lookup) ── -->
+<div id="product-section" style="display:none;">
+
+    <div class="card product-details-card">
+        <div class="product-header">
+            <span class="product-aid-id mono" id="p-aid-id"></span>
+            <span class="badge badge-pending" id="p-status-badge"></span>
+        </div>
+        <div class="product-grid">
+            <div class="product-field">
+                <span class="product-label">Donor</span>
+                <span class="product-value" id="p-donor"></span>
+            </div>
+            <div class="product-field">
+                <span class="product-label">Aid Type</span>
+                <span class="product-value" id="p-type"></span>
+            </div>
+            <div class="product-field">
+                <span class="product-label">Total Quantity</span>
+                <span class="product-value" id="p-total"></span>
+            </div>
+            <div class="product-field">
+                <span class="product-label">Delivered</span>
+                <span class="product-value" id="p-delivered"></span>
+            </div>
+        </div>
+        <div class="remaining-info" style="margin-top:1rem;">
+            <span class="remaining-label">Remaining Stock</span>
+            <span class="remaining-value" id="p-remaining"></span>
+        </div>
+    </div>
+
+    <!-- Distribution form -->
+    <div id="form-section" class="card form-card">
+        <h2 class="card-title">Record Delivery</h2>
+        <form method="POST" action="{{ url_for('distributor_deliver') }}" id="deliverForm">
+            <input type="hidden" id="form-aid-id" name="aid_id">
+
+            <div class="form-group">
+                <label for="volunteer_name">Volunteer / Courier Name</label>
+                <input type="text" id="volunteer_name" name="volunteer_name" placeholder="Name of the person delivering"
+                    required>
+            </div>
+
+            <div class="form-group">
+                <label for="quantity">Quantity to Deliver</label>
+                <input type="number" id="quantity" name="quantity" min="1" placeholder="Enter quantity" required>
+            </div>
+
+            <div class="form-group">
+                <label for="location">Location Description</label>
+                <input type="text" id="location" name="location" placeholder="e.g. Camp Delta, Sector 4">
+            </div>
+
+            <input type="hidden" id="latitude" name="latitude">
+            <input type="hidden" id="longitude" name="longitude">
+
+            <div id="geo-status" class="geo-status">
+                <span class="geo-spinner"></span> Acquiring GPS coordinates…
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full">Confirm Delivery</button>
+        </form>
+    </div>
+
+    <!-- All-done message -->
+    <div id="fully-delivered-msg" class="card" style="display:none;">
+        <div class="alert alert-error" style="margin-bottom:0;">
+            All units have been distributed. No further deliveries possible for this batch.
+        </div>
+    </div>
+
+    <div style="text-align:center; margin-top:1rem;">
+        <button class="btn btn-secondary" onclick="resetScanner()">🔄 Scan Another Code</button>
+    </div>
+</div>
+
+<!-- Error card -->
+<div id="error-section" class="card" style="display:none;">
+    <div class="alert alert-error" id="error-msg" style="margin-bottom:0;"></div>
+    <div style="text-align:center; margin-top:1rem;">
+        <button class="btn btn-secondary" onclick="resetScanner()">🔄 Try Again</button>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+    (function () {
+        var scanner = null;
+        var scannerRunning = false;
+
+        // ── Camera Scanner ──
+        function startCamera() {
+            var readerEl = document.getElementById('qr-reader');
+            if (!readerEl) return;
+            readerEl.innerHTML = '';
+
+            try {
+                scanner = new Html5Qrcode("qr-reader");
+            } catch (e) {
+                readerEl.innerHTML =
+                    '<p style="padding:2rem;text-align:center;color:#64748b;">' +
+                    '⚠️ QR library failed to load. Use the manual entry or upload below.</p>';
+                return;
+            }
+
+            scannerRunning = true;
+            scanner.start(
+                { facingMode: "environment" },
+                { fps: 10, qrbox: { width: 250, height: 250 } },
+                function (decoded) {
+                    if (!scannerRunning) return;
+                    stopCamera();
+                    lookupAid(decoded.trim());
+                },
+                function () { }
+            ).catch(function () {
+                scannerRunning = false;
+                readerEl.innerHTML =
+                    '<p style="padding:2rem;text-align:center;color:#64748b;">' +
+                    '⚠️ Camera unavailable. Use the <b>manual entry</b> or <b>upload</b> options below.</p>';
+            });
+        }
+
+        function stopCamera() {
+            scannerRunning = false;
+            if (scanner) {
+                try { scanner.stop().catch(function () { }); } catch (e) { }
+                scanner = null;
+            }
+        }
+
+        // ── Manual Entry ──
+        window.lookupManual = function () {
+            var input = document.getElementById('manual-aid-id');
+            var val = input.value.trim().toUpperCase();
+            if (!val) { input.focus(); return; }
+            stopCamera();
+            lookupAid(val);
+        };
+
+        document.getElementById('manual-aid-id').addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); window.lookupManual(); }
+        });
+
+        // ── Upload QR Image ──
+        var fileInput = document.getElementById('qr-file-input');
+        fileInput.addEventListener('change', function () {
+            if (!fileInput.files.length) return;
+            processQrImage(fileInput.files[0]);
+        });
+
+        var uploadZone = document.getElementById('upload-zone');
+        uploadZone.addEventListener('dragover', function (e) {
+            e.preventDefault(); uploadZone.classList.add('drag-over');
+        });
+        uploadZone.addEventListener('dragleave', function () {
+            uploadZone.classList.remove('drag-over');
+        });
+        uploadZone.addEventListener('drop', function (e) {
+            e.preventDefault(); uploadZone.classList.remove('drag-over');
+            if (e.dataTransfer.files.length) processQrImage(e.dataTransfer.files[0]);
+        });
+
+        function processQrImage(file) {
+            var preview = document.getElementById('upload-preview');
+            var imgEl = document.getElementById('upload-img');
+            var statusEl = document.getElementById('upload-status');
+
+            preview.style.display = '';
+            imgEl.src = URL.createObjectURL(file);
+            statusEl.textContent = 'Scanning image…';
+            statusEl.style.color = '';
+
+            // hidden element for scanFile
+            var hiddenId = 'qr-reader-hidden';
+            var hiddenEl = document.getElementById(hiddenId);
+            if (!hiddenEl) {
+                hiddenEl = document.createElement('div');
+                hiddenEl.id = hiddenId;
+                hiddenEl.style.display = 'none';
+                document.body.appendChild(hiddenEl);
+            }
+
+            var h5qr = new Html5Qrcode(hiddenId);
+            h5qr.scanFile(file, true)
+                .then(function (decoded) {
+                    statusEl.textContent = '✅ Found: ' + decoded;
+                    statusEl.style.color = 'var(--success)';
+                    stopCamera();
+                    lookupAid(decoded.trim());
+                })
+                .catch(function () {
+                    statusEl.textContent = '❌ Could not read QR code from this image. Try another.';
+                    statusEl.style.color = 'var(--danger)';
+                });
+        }
+
+        // ── Shared Lookup ──
+        function lookupAid(aidId) {
+            fetch('/api/lookup/' + encodeURIComponent(aidId))
+                .then(function (res) {
+                    return res.json().then(function (d) { return { ok: res.ok, data: d }; });
+                })
+                .then(function (result) {
+                    if (!result.ok) {
+                        showError(result.data.error || 'Unknown product. Code not recognised.');
+                        return;
+                    }
+                    showProduct(result.data);
+                })
+                .catch(function () {
+                    showError('Network error — could not look up the code.');
+                });
+        }
+
+        // ── Display product info ──
+        function showProduct(d) {
+            document.getElementById('scanner-section').style.display = 'none';
+            document.getElementById('error-section').style.display = 'none';
+            document.getElementById('product-section').style.display = '';
+
+            document.getElementById('p-aid-id').textContent = d.aid_id;
+            document.getElementById('p-donor').textContent = d.donor_name;
+            document.getElementById('p-type').textContent = d.aid_type;
+            document.getElementById('p-total').textContent = d.quantity;
+            document.getElementById('p-delivered').textContent = d.delivered;
+            document.getElementById('p-remaining').textContent = d.remaining + ' / ' + d.quantity + ' units';
+
+            var badge = document.getElementById('p-status-badge');
+            if (d.remaining === 0) {
+                badge.textContent = 'Fully Delivered';
+                badge.className = 'badge badge-success';
+            } else if (d.delivered > 0) {
+                badge.textContent = 'Partial';
+                badge.className = 'badge badge-partial';
+            } else {
+                badge.textContent = 'Created';
+                badge.className = 'badge badge-pending';
+            }
+
+            document.getElementById('p-remaining').classList.toggle('text-danger', d.remaining === 0);
+
+            document.getElementById('form-aid-id').value = d.aid_id;
+            if (d.remaining > 0) {
+                document.getElementById('form-section').style.display = '';
+                document.getElementById('fully-delivered-msg').style.display = 'none';
+                var qtyInput = document.getElementById('quantity');
+                qtyInput.max = d.remaining;
+                qtyInput.placeholder = 'Max: ' + d.remaining;
+            } else {
+                document.getElementById('form-section').style.display = 'none';
+                document.getElementById('fully-delivered-msg').style.display = '';
+            }
+
+            captureGeo();
+        }
+
+        function showError(msg) {
+            document.getElementById('scanner-section').style.display = 'none';
+            document.getElementById('product-section').style.display = 'none';
+            document.getElementById('error-section').style.display = '';
+            document.getElementById('error-msg').textContent = msg;
+        }
+
+        window.resetScanner = function () {
+            stopCamera();
+            var form = document.getElementById('deliverForm');
+            if (form) form.reset();
+            document.getElementById('manual-aid-id').value = '';
+            document.getElementById('upload-preview').style.display = 'none';
+            document.getElementById('scanner-section').style.display = '';
+            document.getElementById('product-section').style.display = 'none';
+            document.getElementById('error-section').style.display = 'none';
+            startCamera();
+        };
+
+        function captureGeo() {
+            var status = document.getElementById('geo-status');
+            if (!status) return;
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    function (pos) {
+                        document.getElementById('latitude').value = pos.coords.latitude;
+                        document.getElementById('longitude').value = pos.coords.longitude;
+                        status.innerHTML = '📍 Location captured: ' +
+                            pos.coords.latitude.toFixed(5) + ', ' + pos.coords.longitude.toFixed(5);
+                        status.classList.add('geo-success');
+                    },
+                    function () {
+                        status.innerHTML = '⚠️ Geolocation unavailable — delivery will proceed without coordinates.';
+                        status.classList.add('geo-warn');
+                    },
+                    { enableHighAccuracy: true, timeout: 10000 }
+                );
+            } else {
+                status.innerHTML = '⚠️ Browser does not support geolocation.';
+                status.classList.add('geo-warn');
+            }
+        }
+
+        // Auto-check URL param (from dashboard QR links)
+        var params = new URLSearchParams(window.location.search);
+        var prefilledAid = params.get('aid_id');
+        if (prefilledAid) {
+            lookupAid(prefilledAid.trim());
+        } else {
+            startCamera();
+        }
+    })();
+</script>
+{% endblock %}
