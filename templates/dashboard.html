@@ -8,14 +8,26 @@
 </section>
 
 <!-- ──── Stats Cards ──── -->
-<div class="stats-grid">
+<div class="stats-grid stats-grid-5">
     <div class="stat-card stat-primary">
         <div class="stat-number">{{ total_batches }}</div>
         <div class="stat-label">Total Batches</div>
     </div>
-    <div class="stat-card stat-success">
+    <div class="stat-card stat-info">
         <div class="stat-number">{{ total_delivered }}</div>
-        <div class="stat-label">Deliveries Recorded</div>
+        <div class="stat-label">Deliveries</div>
+    </div>
+    <div class="stat-card stat-success">
+        <div class="stat-number">{{ total_verified }}</div>
+        <div class="stat-label">Verified ✓</div>
+    </div>
+    <div class="stat-card stat-warning">
+        <div class="stat-number">{{ total_pending }}</div>
+        <div class="stat-label">Pending ⏳</div>
+    </div>
+    <div class="stat-card stat-danger">
+        <div class="stat-number">{{ total_discrepancy }}</div>
+        <div class="stat-label">Discrepancy ⚠</div>
     </div>
 </div>
 
@@ -33,8 +45,8 @@
                     <th>Total Qty</th>
                     <th>Delivered</th>
                     <th>Remaining</th>
-                    <th>Created</th>
                     <th>Status</th>
+                    <th>Verification</th>
                     <th>QR Code</th>
                     <th>Action</th>
                 </tr>
@@ -42,6 +54,7 @@
             <tbody>
                 {% for b in batches %}
                 {% set remaining = b.quantity - b.delivered_qty %}
+                {% set bv = batch_verification.get(b.aid_id, {}) %}
                 <tr>
                     <td class="mono">{{ b.aid_id }}</td>
                     <td>{{ b.donor_name }}</td>
@@ -57,12 +70,21 @@
                     </td>
                     <td>{{ b.created_timestamp }}</td>
                     <td>
-                        {% if remaining == 0 %}
-                        <span class="badge badge-success">Fully Delivered</span>
-                        {% elif b.delivered_qty > 0 %}
-                        <span class="badge badge-partial">Partial</span>
+                        {% if bv %}
+                        <div class="verification-badges">
+                            {% if bv.get('VERIFIED', 0) > 0 %}
+                            <span class="badge badge-verified" title="Verified deliveries">✓ {{ bv.VERIFIED }}</span>
+                            {% endif %}
+                            {% if bv.get('PENDING', 0) > 0 %}
+                            <span class="badge badge-pending" title="Pending confirmation">⏳ {{ bv.PENDING }}</span>
+                            {% endif %}
+                            {% if bv.get('DISCREPANCY', 0) > 0 %}
+                            <span class="badge badge-discrepancy" title="Discrepancy detected">⚠ {{ bv.DISCREPANCY
+                                }}</span>
+                            {% endif %}
+                        </div>
                         {% else %}
-                        <span class="badge badge-pending">Created</span>
+                        <span class="text-muted">—</span>
                         {% endif %}
                     </td>
                     <td>
@@ -72,12 +94,16 @@
                         </a>
                     </td>
                     <td>
-                        {% if remaining > 0 %}
-                        <a href="{{ url_for('distribute', aid_id=b.aid_id) }}"
-                            class="btn btn-sm btn-primary">Distribute</a>
-                        {% else %}
-                        <span class="text-muted">—</span>
-                        {% endif %}
+                        <div class="action-buttons">
+                            {% if remaining > 0 %}
+                            <a href="{{ url_for('distribute', aid_id=b.aid_id) }}"
+                                class="btn btn-sm btn-primary">Distribute</a>
+                            {% endif %}
+                            {% if b.delivered_qty > 0 %}
+                            <a href="{{ url_for('beneficiary_confirm', aid_id=b.aid_id) }}"
+                                class="btn btn-sm btn-confirm">Confirm</a>
+                            {% endif %}
+                        </div>
                     </td>
                 </tr>
                 {% endfor %}

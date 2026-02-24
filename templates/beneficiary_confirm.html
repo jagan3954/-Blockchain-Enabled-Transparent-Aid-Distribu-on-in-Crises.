@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Beneficiary Confirmation – {{ batch.aid_id }} – Aid Tracker{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <h1>✅ Beneficiary Confirmation</h1>
+    <p class="subtitle">Confirm receipt of aid from batch <span class="mono">{{ batch.aid_id }}</span>
+        &mdash; {{ batch.aid_type }} from {{ batch.donor_name }}.</p>
+</section>
+
+<!-- ── Pending Deliveries ── -->
+{% if pending %}
+<div class="card form-card">
+    <h2 class="card-title">📋 Pending Deliveries Awaiting Confirmation</h2>
+    <form method="POST" action="{{ url_for('beneficiary_confirm', aid_id=batch.aid_id) }}" id="confirmForm">
+
+        <div class="form-group">
+            <label for="delivery_tx_id">Select Delivery to Confirm</label>
+            <select id="delivery_tx_id" name="delivery_tx_id" required class="form-select">
+                <option value="">— Choose a delivery —</option>
+                {% for d in pending %}
+                <option value="{{ d.id }}" data-qty="{{ d.quantity }}">
+                    #{{ d.id }} — {{ d.volunteer_name }} delivered {{ d.quantity }} units
+                    on {{ d.timestamp }} at {{ d.location }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div id="selected-delivery-info" class="delivery-info-card" style="display:none;">
+            <div class="block-row">
+                <span class="label">Volunteer Reported Quantity</span>
+                <span class="mono" id="volunteer-qty">—</span>
+            </div>
+        </div>
+
+        <hr style="margin: 1.5rem 0; border-color: var(--border);">
+
+        <div class="form-group">
+            <label for="beneficiary_name">Beneficiary Name</label>
+            <input type="text" id="beneficiary_name" name="beneficiary_name"
+                placeholder="Full name of the person receiving aid" required>
+        </div>
+
+        <div class="form-group">
+            <label for="aadhaar_number">Aadhaar Number</label>
+            <input type="text" id="aadhaar_number" name="aadhaar_number" placeholder="12-digit Aadhaar number"
+                maxlength="12" pattern="\d{12}" inputmode="numeric" required>
+            <small class="form-hint">🔒 Your Aadhaar is hashed (SHA-256) before storage. The raw number is never
+                saved.</small>
+        </div>
+
+        <div class="form-group">
+            <label for="quantity_received">Quantity Actually Received</label>
+            <input type="number" id="quantity_received" name="quantity_received" min="0"
+                placeholder="How many units did you actually receive?" required>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">✅ Confirm Receipt</button>
+    </form>
+</div>
+{% else %}
+<div class="card empty-state">
+    <p>No pending deliveries to confirm for this batch.</p>
+</div>
+{% endif %}
+
+<!-- ── Already Confirmed ── -->
+{% if confirmed %}
+<div class="card" style="margin-top: 2rem;">
+    <h2 class="card-title">📜 Confirmed Deliveries</h2>
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Tx #</th>
+                    <th>Volunteer</th>
+                    <th>Vol. Qty</th>
+                    <th>Beneficiary</th>
+                    <th>Received Qty</th>
+                    <th>Status</th>
+                    <th>Confirmed At</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in confirmed %}
+                <tr>
+                    <td class="mono">#{{ d.id }}</td>
+                    <td>{{ d.volunteer_name }}</td>
+                    <td>{{ d.quantity }}</td>
+                    <td>{{ d.conf_beneficiary or '—' }}</td>
+                    <td>{{ d.conf_qty if d.conf_qty is not none else '—' }}</td>
+                    <td>
+                        {% if d.conf_status == 'VERIFIED' %}
+                        <span class="badge badge-verified">✓ Verified</span>
+                        {% elif d.conf_status == 'DISCREPANCY' %}
+                        <span class="badge badge-discrepancy">⚠ Discrepancy</span>
+                        {% else %}
+                        <span class="badge badge-pending">Pending</span>
+                        {% endif %}
+                    </td>
+                    <td>{{ d.conf_timestamp or '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endif %}
+
+<div style="text-align:center; margin-top:1.5rem;">
+    <a href="{{ url_for('dashboard') }}" class="btn btn-secondary">← Back to Dashboard</a>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        var select = document.getElementById('delivery_tx_id');
+        var infoCard = document.getElementById('selected-delivery-info');
+        var volQty = document.getElementById('volunteer-qty');
+
+        select.addEventListener('change', function () {
+            var opt = select.options[select.selectedIndex];
+            if (opt.value) {
+                infoCard.style.display = '';
+                volQty.textContent = opt.getAttribute('data-qty') + ' units';
+            } else {
+                infoCard.style.display = 'none';
+            }
+        });
+    })();
+</script>
+{% endblock %}

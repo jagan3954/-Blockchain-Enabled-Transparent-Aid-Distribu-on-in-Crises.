@@ -4,10 +4,10 @@
 {% block content %}
 <section class="page-header">
     <h1>Public Ledger</h1>
-    <p class="subtitle">Every transaction block is publicly viewable — full transparency, no login required.</p>
+    <p class="subtitle">Every transaction block is publicly viewable — full transparency.</p>
 </section>
 
-<div class="two-col-grid">
+<div class="ledger-grid-3">
 
     <!-- ──── CREATED Column ──── -->
     <div class="col-section">
@@ -48,16 +48,34 @@
         <h2 class="col-heading col-heading-delivered">🚚 Delivered Batches</h2>
         {% if delivered %}
         {% for tx in delivered %}
-        <div class="ledger-block">
+        <div
+            class="ledger-block {% if tx.verification_status == 'DISCREPANCY' %}block-discrepancy{% elif tx.verification_status == 'VERIFIED' %}block-verified{% endif %}">
             <div class="block-header">
                 <span class="block-number">#{{ loop.index }}</span>
                 <span class="badge badge-success">DELIVERED</span>
+                {% if tx.verification_status == 'VERIFIED' %}
+                <span class="badge badge-verified">✓ Verified</span>
+                {% elif tx.verification_status == 'DISCREPANCY' %}
+                <span class="badge badge-discrepancy">⚠ Discrepancy</span>
+                {% elif tx.verification_status == 'PENDING' %}
+                <span class="badge badge-pending">⏳ Pending</span>
+                {% endif %}
             </div>
             <div class="block-body">
                 <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
                 <div class="block-row"><span class="label">Volunteer</span><span>{{ tx.volunteer_name or '—' }}</span>
                 </div>
-                <div class="block-row"><span class="label">Quantity</span><span>{{ tx.quantity }} units</span></div>
+                <div class="block-row"><span class="label">Vol. Quantity</span><span>{{ tx.quantity }} units</span>
+                </div>
+                {% if tx.confirmed %}
+                <div class="block-row"><span class="label">Beneficiary</span><span>{{ tx.confirmed.beneficiary_name
+                        }}</span></div>
+                <div class="block-row"><span class="label">Received Qty</span>
+                    <span class="{% if tx.confirmed.quantity_received != tx.quantity %}text-danger{% endif %}">
+                        {{ tx.confirmed.quantity_received }} units
+                    </span>
+                </div>
+                {% endif %}
                 <div class="block-row"><span class="label">Location</span><span>{{ tx.location or '—' }}</span></div>
                 <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
                 <div class="block-row hash-row">
@@ -74,6 +92,50 @@
         {% else %}
         <div class="card empty-state">
             <p>No deliveries recorded yet.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- ──── CONFIRMED Column ──── -->
+    <div class="col-section">
+        <h2 class="col-heading col-heading-confirmed">✅ Confirmed Receipts</h2>
+        {% if confirmed %}
+        {% for tx in confirmed %}
+        <div
+            class="ledger-block {% if tx.verification_status == 'DISCREPANCY' %}block-discrepancy{% else %}block-verified{% endif %}">
+            <div class="block-header">
+                <span class="block-number">#{{ loop.index }}</span>
+                {% if tx.verification_status == 'VERIFIED' %}
+                <span class="badge badge-verified">✓ VERIFIED</span>
+                {% else %}
+                <span class="badge badge-discrepancy">⚠ DISCREPANCY</span>
+                {% endif %}
+            </div>
+            <div class="block-body">
+                <div class="block-row"><span class="label">Aid ID</span><span class="mono">{{ tx.aid_id }}</span></div>
+                <div class="block-row"><span class="label">Beneficiary</span><span>{{ tx.beneficiary_name }}</span>
+                </div>
+                <div class="block-row"><span class="label">Qty Received</span><span>{{ tx.quantity_received }}
+                        units</span></div>
+                <div class="block-row"><span class="label">Aadhaar Hash</span><span class="mono hash-value">{{
+                        tx.aadhaar_hash[:16] }}…</span></div>
+                <div class="block-row"><span class="label">Delivery Tx</span><span class="mono">#{{ tx.delivery_tx_id
+                        }}</span></div>
+                <div class="block-row"><span class="label">Timestamp</span><span>{{ tx.timestamp }}</span></div>
+                <div class="block-row hash-row">
+                    <span class="label">Prev Hash</span>
+                    <span class="mono hash-value">{{ tx.previous_hash[:16] }}…</span>
+                </div>
+                <div class="block-row hash-row">
+                    <span class="label">Hash</span>
+                    <span class="mono hash-value">{{ tx.hash[:16] }}…</span>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <div class="card empty-state">
+            <p>No confirmed receipts yet.</p>
         </div>
         {% endif %}
     </div>

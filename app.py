@@ -1,17 +1,3 @@
-"""
-Transparent Aid Tracker
-========================
-A Flask-based web application that simulates blockchain-style
-immutable transaction logging for humanitarian aid distribution.
-
-Features:
-  - Role-based access (Admin, Donor, Distributor)
-  - Create aid batches with QR codes
-  - Distribute aid with geolocation proof
-  - Public ledger of all transactions
-  - Blockchain integrity verification
-"""
-
 import os
 import sqlite3
 import hashlib
@@ -60,7 +46,7 @@ def close_db(exception):
 
 
 def init_db():
-    """Create tables if they don't already exist."""
+    """Create tables if they don't already exist, and migrate schema."""
     db = sqlite3.connect(DATABASE)
     db.execute("""
         CREATE TABLE IF NOT EXISTS aid_batches (
@@ -88,6 +74,33 @@ def init_db():
         );
     """)
     db.commit()
+
+    # ── Schema migration: add beneficiary verification columns ──
+    existing = {
+        row[1]
+        for row in db.execute("PRAGMA table_info(aid_transactions)").fetchall()
+    }
+    migrations = [
+        ("verification_status", "TEXT DEFAULT NULL"),
+        ("beneficiary_name", "TEXT DEFAULT NULL"),
+        ("aadhaar_hash", "TEXT DEFAULT NULL"),
+        ("quantity_received", "INTEGER DEFAULT NULL"),
+        ("delivery_tx_id", "INTEGER DEFAULT NULL"),
+    ]
+    for col_name, col_type in migrations:
+        if col_name not in existing:
+            db.execute(
+                f"ALTER TABLE aid_transactions ADD COLUMN {col_name} {col_type}"
+            )
+    db.commit()
+
+    # Back-fill: any DELIVERED row without a verification_status → PENDING
+    db.execute("""
+        UPDATE aid_transactions
+        SET verification_status = 'PENDING'
+        WHERE action = 'DELIVERED' AND verification_status IS NULL
+    """)
+    db.commit()
     db.close()
 
 
@@ -102,6 +115,11 @@ def compute_hash(*parts):
     """
     raw = "".join(str(p) for p in parts)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def hash_aadhaar(raw_aadhaar):
+    """Return SHA-256 hex digest of a raw Aadhaar number. Never stores raw."""
+    return hashlib.sha256(raw_aadhaar.strip().encode("utf-8")).hexdigest()
 
 
 # ──────────────────────────────────────────────
@@ -351,18 +369,19 @@ def distribute(aid_id):
             previous_hash, aid_id, volunteer_name, location, timestamp
         )
 
-        # ── Insert new DELIVERED transaction (never update old rows) ──
+        # ── Insert new DELIVERED transaction with PENDING verification ──
         db.execute(
             """INSERT INTO aid_transactions
                (aid_id, action, volunteer_name, location,
-                latitude, longitude, quantity, timestamp, previous_hash, hash)
-               VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?, ?)""",
+                latitude, longitude, quantity, timestamp,
+                previous_hash, hash, verification_status)
+               VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')""",
             (aid_id, volunteer_name, location, lat, lon,
              dist_qty, timestamp, previous_hash, block_hash),
         )
         db.commit()
 
-        flash(f"{dist_qty} units of {aid_id} delivered to {volunteer_name}!", "success")
+        flash(f"{dist_qty} units of {aid_id} delivered to {volunteer_name}! Awaiting beneficiary confirmation.", "success")
         return redirect(url_for("dashboard"))
 
     return render_template("distribute.html", batch=batch, remaining_qty=remaining_qty)
@@ -373,7 +392,7 @@ def distribute(aid_id):
 @app.route("/dashboard")
 @login_required
 def dashboard():
-    """Overview page: total batches, deliveries, and per-batch status."""
+    """Overview page: total batches, deliveries, verification stats, and per-batch status."""
     db = get_db()
 
     total_batches = db.execute(
@@ -382,6 +401,18 @@ def dashboard():
 
     total_delivered = db.execute(
         "SELECT COUNT(*) AS c FROM aid_transactions WHERE action = 'DELIVERED'"
+    ).fetchone()["c"]
+
+    total_verified = db.execute(
+        "SELECT COUNT(*) AS c FROM aid_transactions WHERE action = 'DELIVERED' AND verification_status = 'VERIFIED'"
+    ).fetchone()["c"]
+
+    total_pending = db.execute(
+        "SELECT COUNT(*) AS c FROM aid_transactions WHERE action = 'DELIVERED' AND verification_status = 'PENDING'"
+    ).fetchone()["c"]
+
+    total_discrepancy = db.execute(
+        "SELECT COUNT(*) AS c FROM aid_transactions WHERE action = 'DELIVERED' AND verification_status = 'DISCREPANCY'"
     ).fetchone()["c"]
 
     # All batches with delivered qty and remaining qty
@@ -398,11 +429,31 @@ def dashboard():
         ORDER BY b.id DESC
     """).fetchall()
 
+    # Per-batch verification summary
+    batch_verification = {}
+    for b in batches:
+        aid_id = b["aid_id"]
+        rows = db.execute("""
+            SELECT verification_status, COUNT(*) AS cnt
+            FROM aid_transactions
+            WHERE aid_id = ? AND action = 'DELIVERED'
+            GROUP BY verification_status
+        """, (aid_id,)).fetchall()
+        summary = {}
+        for r in rows:
+            if r["verification_status"]:
+                summary[r["verification_status"]] = r["cnt"]
+        batch_verification[aid_id] = summary
+
     return render_template(
         "dashboard.html",
         total_batches=total_batches,
         total_delivered=total_delivered,
+        total_verified=total_verified,
+        total_pending=total_pending,
+        total_discrepancy=total_discrepancy,
         batches=batches,
+        batch_verification=batch_verification,
     )
 
 
@@ -416,10 +467,33 @@ def ledger():
     created = db.execute(
         "SELECT * FROM aid_transactions WHERE action = 'CREATED' ORDER BY id ASC"
     ).fetchall()
-    delivered = db.execute(
+
+    # For DELIVERED, also grab the linked CONFIRMED row if it exists
+    delivered_raw = db.execute(
         "SELECT * FROM aid_transactions WHERE action = 'DELIVERED' ORDER BY id ASC"
     ).fetchall()
-    return render_template("ledger.html", created=created, delivered=delivered)
+
+    delivered = []
+    for d in delivered_raw:
+        row = dict(d)
+        # Find matching CONFIRMED block
+        confirmed = db.execute(
+            "SELECT * FROM aid_transactions WHERE action = 'CONFIRMED' AND delivery_tx_id = ?",
+            (d["id"],)
+        ).fetchone()
+        row["confirmed"] = dict(confirmed) if confirmed else None
+        delivered.append(row)
+
+    confirmed_all = db.execute(
+        "SELECT * FROM aid_transactions WHERE action = 'CONFIRMED' ORDER BY id ASC"
+    ).fetchall()
+
+    return render_template(
+        "ledger.html",
+        created=created,
+        delivered=delivered,
+        confirmed=confirmed_all,
+    )
 
 
 # ──── 5) VERIFY BLOCKCHAIN ──────────────────
@@ -438,6 +512,7 @@ def verify():
 
     created_results = []
     delivered_results = []
+    confirmed_results = []
     valid = True
 
     for tx in transactions:
@@ -446,6 +521,11 @@ def verify():
             expected = compute_hash(
                 tx["previous_hash"], tx["aid_id"],
                 tx["volunteer_name"], tx["timestamp"],
+            )
+        elif tx["action"] == "CONFIRMED":
+            expected = compute_hash(
+                tx["previous_hash"], tx["aid_id"],
+                tx["beneficiary_name"], tx["aadhaar_hash"], tx["timestamp"],
             )
         else:  # DELIVERED
             expected = compute_hash(
@@ -464,10 +544,13 @@ def verify():
             "expected_hash": expected,
             "stored_hash": tx["hash"],
             "match": match,
+            "verification_status": tx["verification_status"],
         }
 
         if tx["action"] == "CREATED":
             created_results.append(entry)
+        elif tx["action"] == "CONFIRMED":
+            confirmed_results.append(entry)
         else:
             delivered_results.append(entry)
 
@@ -475,6 +558,7 @@ def verify():
         "verify.html",
         created_results=created_results,
         delivered_results=delivered_results,
+        confirmed_results=confirmed_results,
         valid=valid,
     )
 
@@ -603,18 +687,20 @@ def distributor_deliver():
         previous_hash, aid_id, volunteer_name, location, timestamp
     )
 
+    # Insert DELIVERED with PENDING verification status
     db.execute(
         """INSERT INTO aid_transactions
            (aid_id, action, volunteer_name, location,
-            latitude, longitude, quantity, timestamp, previous_hash, hash)
-           VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?, ?)""",
+            latitude, longitude, quantity, timestamp,
+            previous_hash, hash, verification_status)
+           VALUES (?, 'DELIVERED', ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING')""",
         (aid_id, volunteer_name, location, lat, lon,
          dist_qty, timestamp, previous_hash, block_hash),
     )
     db.commit()
 
     new_remaining = remaining_qty - dist_qty
-    msg = f"{dist_qty} units of {aid_id} delivered by {volunteer_name}!"
+    msg = f"{dist_qty} units of {aid_id} delivered by {volunteer_name}! Awaiting confirmation."
 
     if is_ajax:
         return jsonify({
@@ -626,6 +712,154 @@ def distributor_deliver():
 
     flash(msg, "success")
     return redirect(url_for("distributor"))
+
+
+# ──── 7) BENEFICIARY CONFIRMATION ────────────
+
+@app.route("/beneficiary-confirm/<aid_id>", methods=["GET", "POST"])
+@login_required
+def beneficiary_confirm(aid_id):
+    """
+    GET  → show pending deliveries for this batch + confirmation form.
+    POST → create CONFIRMED block, update DELIVERED tx verification status.
+    """
+    db = get_db()
+    batch = db.execute(
+        "SELECT * FROM aid_batches WHERE aid_id = ?", (aid_id,)
+    ).fetchone()
+
+    if batch is None:
+        flash("Aid batch not found.", "error")
+        return redirect(url_for("dashboard"))
+
+    # Get all DELIVERED transactions with PENDING status
+    pending_deliveries = db.execute(
+        """SELECT * FROM aid_transactions
+           WHERE aid_id = ? AND action = 'DELIVERED' AND verification_status = 'PENDING'
+           ORDER BY id DESC""",
+        (aid_id,),
+    ).fetchall()
+
+    if request.method == "POST":
+        delivery_tx_id   = request.form.get("delivery_tx_id", "").strip()
+        beneficiary_name = request.form.get("beneficiary_name", "").strip()
+        raw_aadhaar      = request.form.get("aadhaar_number", "").strip()
+        qty_received     = request.form.get("quantity_received", "").strip()
+
+        # Validation
+        if not beneficiary_name:
+            flash("Beneficiary name is required.", "error")
+            return redirect(url_for("beneficiary_confirm", aid_id=aid_id))
+
+        if not raw_aadhaar or len(raw_aadhaar) != 12 or not raw_aadhaar.isdigit():
+            flash("Aadhaar number must be exactly 12 digits.", "error")
+            return redirect(url_for("beneficiary_confirm", aid_id=aid_id))
+
+        try:
+            qty_received = int(qty_received)
+            if qty_received < 0:
+                raise ValueError
+        except (ValueError, TypeError):
+            flash("Quantity received must be a non-negative integer.", "error")
+            return redirect(url_for("beneficiary_confirm", aid_id=aid_id))
+
+        try:
+            delivery_tx_id = int(delivery_tx_id)
+        except (ValueError, TypeError):
+            flash("Invalid delivery selection.", "error")
+            return redirect(url_for("beneficiary_confirm", aid_id=aid_id))
+
+        # Fetch the DELIVERED transaction
+        delivery_tx = db.execute(
+            """SELECT * FROM aid_transactions
+               WHERE id = ? AND aid_id = ? AND action = 'DELIVERED'
+                 AND verification_status = 'PENDING'""",
+            (delivery_tx_id, aid_id),
+        ).fetchone()
+
+        if delivery_tx is None:
+            flash("Delivery not found or already confirmed.", "error")
+            return redirect(url_for("beneficiary_confirm", aid_id=aid_id))
+
+        # Hash the Aadhaar number (never store raw)
+        aadhaar_hashed = hash_aadhaar(raw_aadhaar)
+
+        # Compare quantities
+        volunteer_qty = delivery_tx["quantity"]
+        if qty_received == volunteer_qty:
+            status = "VERIFIED"
+        else:
+            status = "DISCREPANCY"
+
+        timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+
+        # Get latest hash in the chain for this aid_id
+        last_tx = db.execute(
+            """SELECT hash FROM aid_transactions
+               WHERE aid_id = ? ORDER BY id DESC LIMIT 1""",
+            (aid_id,),
+        ).fetchone()
+        previous_hash = last_tx["hash"] if last_tx else "0"
+
+        # Compute block hash for the CONFIRMED block
+        block_hash = compute_hash(
+            previous_hash, aid_id, beneficiary_name, aadhaar_hashed, timestamp
+        )
+
+        # Insert CONFIRMED transaction block
+        db.execute(
+            """INSERT INTO aid_transactions
+               (aid_id, action, volunteer_name, location, latitude, longitude,
+                quantity, timestamp, previous_hash, hash,
+                verification_status, beneficiary_name, aadhaar_hash,
+                quantity_received, delivery_tx_id)
+               VALUES (?, 'CONFIRMED', ?, NULL, NULL, NULL,
+                       ?, ?, ?, ?,
+                       ?, ?, ?, ?, ?)""",
+            (aid_id, beneficiary_name, qty_received, timestamp,
+             previous_hash, block_hash,
+             status, beneficiary_name, aadhaar_hashed,
+             qty_received, delivery_tx_id),
+        )
+
+        # Update the original DELIVERED transaction's verification status
+        db.execute(
+            "UPDATE aid_transactions SET verification_status = ? WHERE id = ?",
+            (status, delivery_tx_id),
+        )
+        db.commit()
+
+        if status == "VERIFIED":
+            flash(f"✅ Delivery confirmed! Quantities match ({qty_received} units).", "success")
+        else:
+            flash(
+                f"⚠️ Discrepancy detected! Volunteer reported {volunteer_qty} units, "
+                f"beneficiary received {qty_received} units.",
+                "error",
+            )
+        return redirect(url_for("beneficiary_confirm", aid_id=aid_id))
+
+    # Also get already confirmed ones for display
+    confirmed_deliveries = db.execute(
+        """SELECT d.*, c.beneficiary_name AS conf_beneficiary,
+                  c.quantity_received AS conf_qty,
+                  c.verification_status AS conf_status,
+                  c.timestamp AS conf_timestamp
+           FROM aid_transactions d
+           LEFT JOIN aid_transactions c
+             ON c.delivery_tx_id = d.id AND c.action = 'CONFIRMED'
+           WHERE d.aid_id = ? AND d.action = 'DELIVERED'
+             AND d.verification_status IN ('VERIFIED', 'DISCREPANCY')
+           ORDER BY d.id DESC""",
+        (aid_id,),
+    ).fetchall()
+
+    return render_template(
+        "beneficiary_confirm.html",
+        batch=batch,
+        pending=pending_deliveries,
+        confirmed=confirmed_deliveries,
+    )
 
 
 # ──────────────────────────────────────────────

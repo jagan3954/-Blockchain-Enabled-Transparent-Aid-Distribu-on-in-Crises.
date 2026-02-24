@@ -185,6 +185,14 @@ body {
     border-top-color: var(--info);
 }
 
+.stat-warning {
+    border-top-color: var(--warning);
+}
+
+.stat-danger {
+    border-top-color: var(--danger);
+}
+
 .stat-number {
     font-size: 2.2rem;
     font-weight: 800;
@@ -203,11 +211,23 @@ body {
     color: var(--info);
 }
 
+.stat-warning .stat-number {
+    color: var(--warning);
+}
+
+.stat-danger .stat-number {
+    color: var(--danger);
+}
+
 .stat-label {
     font-size: .85rem;
     color: var(--text-muted);
     margin-top: .5rem;
     font-weight: 500;
+}
+
+.stats-grid-5 {
+    grid-template-columns: repeat(5, 1fr);
 }
 
 
@@ -373,6 +393,22 @@ tbody tr:hover {
     color: #1e40af;
 }
 
+.badge-verified {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.badge-discrepancy {
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.verification-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .3rem;
+}
+
 
 /* ── Remaining Stock Card ────────────────── */
 .remaining-card {
@@ -478,8 +514,79 @@ tbody tr:hover {
     align-items: start;
 }
 
+.ledger-grid-3 {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1.5rem;
+    align-items: start;
+}
+
 .col-section {
     min-width: 0;
+}
+
+.col-heading-confirmed {
+    border-bottom-color: var(--success);
+}
+
+.block-verified {
+    border-left: 4px solid var(--success);
+}
+
+.block-discrepancy {
+    border-left: 4px solid var(--danger);
+}
+
+/* ── Action Buttons ──────────────────────── */
+.action-buttons {
+    display: flex;
+    gap: .4rem;
+    flex-wrap: wrap;
+}
+
+.btn-confirm {
+    background: var(--success);
+    color: #fff;
+}
+
+.btn-confirm:hover {
+    background: #059669;
+}
+
+/* ── Delivery Info Card ─────────────────── */
+.delivery-info-card {
+    background: var(--bg);
+    border-radius: var(--radius-sm);
+    padding: 1rem;
+    margin: 1rem 0;
+    border: 1px solid var(--border);
+}
+
+/* ── Form Select ─────────────────────────── */
+.form-select {
+    width: 100%;
+    padding: .65rem 1rem;
+    font-size: .9rem;
+    font-family: inherit;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.form-select:focus {
+    outline: none;
+    border-color: var(--primary-light);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, .15);
+}
+
+.form-hint {
+    display: block;
+    margin-top: .35rem;
+    font-size: .8rem;
+    color: var(--text-muted);
 }
 
 .col-heading {
