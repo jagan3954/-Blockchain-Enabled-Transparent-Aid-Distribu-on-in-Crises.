@@ -23,7 +23,7 @@
     {% endif %}
 </div>
 
-{% if remaining_qty > 0 %}
+{% if remaining_qty > 0 and role == 'admin' %}
 <div class="card form-card">
     <form method="POST" action="{{ url_for('distribute', aid_id=batch.aid_id) }}" id="distributeForm">
         <div class="form-group">
@@ -53,6 +53,11 @@
 
         <button type="submit" class="btn btn-primary btn-full">Confirm Delivery</button>
     </form>
+</div>
+{% elif remaining_qty > 0 %}
+<div class="card empty-state">
+    <p>🔒 Only admins can distribute from this page. Use the <a href="{{ url_for('distributor') }}">Distributor
+            Scanner</a> if you have distributor access.</p>
 </div>
 {% endif %}
 {% endblock %}

@@ -5,6 +5,7 @@ A Flask-based web application that simulates blockchain-style
 immutable transaction logging for humanitarian aid distribution.
 
 Features:
+  - Role-based access (Admin, Donor, Distributor)
   - Create aid batches with QR codes
   - Distribute aid with geolocation proof
   - Public ledger of all transactions
@@ -16,9 +17,10 @@ import sqlite3
 import hashlib
 import qrcode
 from datetime import datetime
+from functools import wraps
 from flask import (
     Flask, render_template, request, redirect,
-    url_for, flash, g, jsonify
+    url_for, flash, g, jsonify, session
 )
 
 # ──────────────────────────────────────────────
@@ -32,6 +34,9 @@ QR_FOLDER = os.path.join(app.root_path, "static", "qr")
 
 # Ensure the QR folder exists
 os.makedirs(QR_FOLDER, exist_ok=True)
+
+# Valid roles
+ROLES = {"admin", "donor", "distributor"}
 
 
 # ──────────────────────────────────────────────
@@ -112,24 +117,104 @@ def next_aid_id():
 
 
 # ──────────────────────────────────────────────
+# Role Helpers
+# ──────────────────────────────────────────────
+
+def get_role():
+    """Return the current user's role from session, or None."""
+    return session.get("role")
+
+
+def login_required(f):
+    """Decorator: redirect to login if no session role."""
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if "role" not in session:
+            return redirect(url_for("login"))
+        return f(*args, **kwargs)
+    return decorated
+
+
+def role_required(*allowed_roles):
+    """
+    Decorator: for POST/write actions.
+    If the user doesn't have a permitted role, flash an error and redirect.
+    """
+    def decorator(f):
+        @wraps(f)
+        def decorated(*args, **kwargs):
+            role = get_role()
+            if role not in allowed_roles:
+                flash("You don't have permission to perform this action.", "error")
+                return redirect(request.referrer or url_for("dashboard"))
+            return f(*args, **kwargs)
+        return decorator
+    return decorator
+
+
+@app.context_processor
+def inject_role():
+    """Make `role` available in every template."""
+    return {"role": get_role()}
+
+
+# ──────────────────────────────────────────────
 # Routes
 # ──────────────────────────────────────────────
 
 @app.route("/")
 def index():
-    """Redirect the root URL to the dashboard."""
+    """Redirect root to dashboard (or login if not logged in)."""
+    if "role" not in session:
+        return redirect(url_for("login"))
     return redirect(url_for("dashboard"))
+
+
+# ──── LOGIN / LOGOUT ─────────────────────────
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """Role selection page."""
+    if request.method == "POST":
+        role = request.form.get("role", "").strip().lower()
+        if role not in ROLES:
+            flash("Invalid role selected.", "error")
+            return redirect(url_for("login"))
+        session["role"] = role
+        flash(f"Logged in as {role.title()}.", "success")
+        # Redirect to appropriate home page
+        if role == "donor":
+            return redirect(url_for("create"))
+        elif role == "distributor":
+            return redirect(url_for("distributor"))
+        else:
+            return redirect(url_for("dashboard"))
+    return render_template("login.html")
+
+
+@app.route("/logout")
+def logout():
+    """Clear session and return to login."""
+    session.clear()
+    flash("Logged out successfully.", "success")
+    return redirect(url_for("login"))
 
 
 # ──── 1) CREATE AID ──────────────────────────
 
 @app.route("/create", methods=["GET", "POST"])
+@login_required
 def create():
     """
     GET  → display the 'Create Aid Batch' form.
     POST → validate, hash, insert, generate QR, and show result.
     """
     if request.method == "POST":
+        # Only admin and donor can create
+        if get_role() not in ("admin", "donor"):
+            flash("You don't have permission to create aid batches.", "error")
+            return redirect(url_for("create"))
+
         donor_name = request.form.get("donor_name", "").strip()
         aid_type   = request.form.get("aid_type", "").strip()
         quantity   = request.form.get("quantity", "").strip()
@@ -191,6 +276,7 @@ def create():
 # ──── 2) DISTRIBUTE AID ─────────────────────
 
 @app.route("/distribute/<aid_id>", methods=["GET", "POST"])
+@login_required
 def distribute(aid_id):
     """
     GET  → show the distribution form (captures geolocation via JS).
@@ -216,6 +302,11 @@ def distribute(aid_id):
     remaining_qty = total_qty - delivered_row["delivered"]
 
     if request.method == "POST":
+        # Only admin can use the old distribute route
+        if get_role() != "admin":
+            flash("You don't have permission to distribute from this page.", "error")
+            return redirect(url_for("distribute", aid_id=aid_id))
+
         volunteer_name = request.form.get("volunteer_name", "").strip()
         latitude       = request.form.get("latitude", "").strip()
         longitude      = request.form.get("longitude", "").strip()
@@ -280,6 +371,7 @@ def distribute(aid_id):
 # ──── 3) DASHBOARD ───────────────────────────
 
 @app.route("/dashboard")
+@login_required
 def dashboard():
     """Overview page: total batches, deliveries, and per-batch status."""
     db = get_db()
@@ -317,8 +409,9 @@ def dashboard():
 # ──── 4) PUBLIC LEDGER ───────────────────────
 
 @app.route("/ledger")
+@login_required
 def ledger():
-    """Display every transaction block — publicly viewable, no login required."""
+    """Display every transaction block — viewable by all roles."""
     db = get_db()
     created = db.execute(
         "SELECT * FROM aid_transactions WHERE action = 'CREATED' ORDER BY id ASC"
@@ -332,6 +425,7 @@ def ledger():
 # ──── 5) VERIFY BLOCKCHAIN ──────────────────
 
 @app.route("/verify")
+@login_required
 def verify():
     """
     Re-compute each hash from its inputs and compare.
@@ -388,12 +482,14 @@ def verify():
 # ──── 6) DISTRIBUTOR (QR SCAN → DISTRIBUTE) ──
 
 @app.route("/distributor")
+@login_required
 def distributor():
     """Render the QR-code scanner page for distributors."""
     return render_template("distributor.html")
 
 
 @app.route("/api/lookup/<aid_id>")
+@login_required
 def api_lookup(aid_id):
     """Return batch info as JSON so the scanner page can populate the form."""
     db = get_db()
@@ -423,8 +519,18 @@ def api_lookup(aid_id):
 
 
 @app.route("/distributor/deliver", methods=["POST"])
+@login_required
 def distributor_deliver():
-    """Handle the delivery form submitted from the distributor scanner page."""
+    """Handle delivery — returns JSON for AJAX or redirects for form POST."""
+    # Only admin and distributor can deliver
+    if get_role() not in ("admin", "distributor"):
+        if request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify({"error": "Permission denied."}), 403
+        flash("You don't have permission to distribute.", "error")
+        return redirect(url_for("distributor"))
+
+    is_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
+
     aid_id         = request.form.get("aid_id", "").strip()
     volunteer_name = request.form.get("volunteer_name", "").strip()
     latitude       = request.form.get("latitude", "").strip()
@@ -438,7 +544,10 @@ def distributor_deliver():
     ).fetchone()
 
     if batch is None:
-        flash("Aid batch not found.", "error")
+        msg = "Aid batch not found."
+        if is_ajax:
+            return jsonify({"error": msg}), 404
+        flash(msg, "error")
         return redirect(url_for("distributor"))
 
     # Calculate remaining
@@ -451,7 +560,10 @@ def distributor_deliver():
     remaining_qty = batch["quantity"] - delivered_row["delivered"]
 
     if not volunteer_name:
-        flash("Volunteer name is required.", "error")
+        msg = "Volunteer name is required."
+        if is_ajax:
+            return jsonify({"error": msg}), 400
+        flash(msg, "error")
         return redirect(url_for("distributor"))
 
     try:
@@ -459,11 +571,17 @@ def distributor_deliver():
         if dist_qty <= 0:
             raise ValueError
     except (ValueError, TypeError):
-        flash("Quantity must be a positive integer.", "error")
+        msg = "Quantity must be a positive integer."
+        if is_ajax:
+            return jsonify({"error": msg}), 400
+        flash(msg, "error")
         return redirect(url_for("distributor"))
 
     if dist_qty > remaining_qty:
-        flash(f"Only {remaining_qty} units remaining. Cannot distribute {dist_qty}.", "error")
+        msg = f"Only {remaining_qty} units remaining. Cannot distribute {dist_qty}."
+        if is_ajax:
+            return jsonify({"error": msg}), 400
+        flash(msg, "error")
         return redirect(url_for("distributor"))
 
     try:
@@ -495,7 +613,18 @@ def distributor_deliver():
     )
     db.commit()
 
-    flash(f"{dist_qty} units of {aid_id} delivered by {volunteer_name}!", "success")
+    new_remaining = remaining_qty - dist_qty
+    msg = f"{dist_qty} units of {aid_id} delivered by {volunteer_name}!"
+
+    if is_ajax:
+        return jsonify({
+            "success": True,
+            "message": msg,
+            "remaining": new_remaining,
+            "delivered": delivered_row["delivered"] + dist_qty,
+        })
+
+    flash(msg, "success")
     return redirect(url_for("distributor"))
 
 
@@ -503,10 +632,6 @@ def distributor_deliver():
 # Entry Point
 # ──────────────────────────────────────────────
 
-#if __name__ == "__main__":
- #   init_db()
-#    app.run(debug=True, port=5000)
-   # app.run(debug=True, host="0.0.0.0", port=5000)
 if __name__ == "__main__":
     init_db()
     app.run(host="0.0.0.0", port=5000, debug=False)

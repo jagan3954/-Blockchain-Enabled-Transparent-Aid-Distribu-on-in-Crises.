@@ -824,6 +824,170 @@ tbody tr:hover {
 }
 
 
+/* ── Login Page ─────────────────────────────── */
+.login-body {
+    background: linear-gradient(135deg, #1e1b4b 0%, #312e81 40%, #4338ca 100%);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem 1rem;
+}
+
+.login-flash {
+    position: fixed;
+    top: 1rem;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 200;
+    width: 90%;
+    max-width: 480px;
+}
+
+.login-container {
+    text-align: center;
+    max-width: 600px;
+    width: 100%;
+}
+
+.login-header {
+    margin-bottom: 2.5rem;
+}
+
+.login-logo {
+    font-size: 3.5rem;
+    margin-bottom: .5rem;
+    animation: float 3s ease-in-out infinite;
+}
+
+@keyframes float {
+
+    0%,
+    100% {
+        transform: translateY(0);
+    }
+
+    50% {
+        transform: translateY(-8px);
+    }
+}
+
+.login-header h1 {
+    font-size: 2.2rem;
+    font-weight: 800;
+    color: #fff;
+    margin-bottom: .35rem;
+}
+
+.login-header p {
+    color: rgba(255, 255, 255, .6);
+    font-size: .95rem;
+}
+
+.login-subtitle {
+    color: rgba(255, 255, 255, .85);
+    font-size: 1.15rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+}
+
+.role-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.25rem;
+}
+
+.role-card {
+    background: rgba(255, 255, 255, .1);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .15);
+    border-radius: var(--radius);
+    padding: 2rem 1.25rem;
+    cursor: pointer;
+    transition: transform .25s, box-shadow .25s, background .25s, border-color .25s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .5rem;
+    width: 100%;
+    font-family: inherit;
+    color: #fff;
+}
+
+.role-card:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .3);
+    background: rgba(255, 255, 255, .18);
+    border-color: rgba(255, 255, 255, .3);
+}
+
+.role-icon {
+    font-size: 2.8rem;
+    margin-bottom: .25rem;
+}
+
+.role-name {
+    font-size: 1.15rem;
+    font-weight: 700;
+}
+
+.role-desc {
+    font-size: .78rem;
+    color: rgba(255, 255, 255, .6);
+    line-height: 1.4;
+}
+
+.role-admin:hover {
+    border-color: #f59e0b;
+    box-shadow: 0 12px 40px rgba(245, 158, 11, .2);
+}
+
+.role-donor:hover {
+    border-color: #10b981;
+    box-shadow: 0 12px 40px rgba(16, 185, 129, .2);
+}
+
+.role-distributor:hover {
+    border-color: #3b82f6;
+    box-shadow: 0 12px 40px rgba(59, 130, 246, .2);
+}
+
+
+/* ── Navbar Role Badge & Right Section ──────── */
+.nav-right {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+
+.role-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .3rem .75rem;
+    border-radius: 999px;
+    font-size: .78rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.role-badge-admin {
+    background: var(--warning-light);
+    color: #92400e;
+}
+
+.role-badge-donor {
+    background: var(--success-light);
+    color: #065f46;
+}
+
+.role-badge-distributor {
+    background: var(--info-light);
+    color: #1e40af;
+}
+
+
 /* ── Responsive ──────────────────────────── */
 @media (max-width: 900px) {
     .two-col-grid {
@@ -840,6 +1004,10 @@ tbody tr:hover {
 
     .nav-links {
         flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .nav-right {
         justify-content: center;
     }
 
@@ -861,5 +1029,15 @@ tbody tr:hover {
 
     .btn-full {
         font-size: .9rem;
+    }
+
+    .role-grid {
+        grid-template-columns: 1fr;
+        max-width: 280px;
+        margin: 0 auto;
+    }
+
+    .login-header h1 {
+        font-size: 1.6rem;
     }
 }

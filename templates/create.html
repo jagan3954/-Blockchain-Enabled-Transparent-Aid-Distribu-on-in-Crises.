@@ -15,12 +15,14 @@
     <p>Scan the QR code below to track this aid batch throughout its journey.</p>
     <img src="{{ url_for('static', filename=qr_image) }}" alt="QR Code for {{ aid_id }}" class="qr-image">
     <div class="card-actions">
+        {% if role in ('admin',) %}
         <a href="{{ url_for('distribute', aid_id=aid_id) }}" class="btn btn-primary">Distribute This Batch</a>
+        {% endif %}
         <a href="{{ url_for('create') }}" class="btn btn-secondary">Create Another</a>
     </div>
 </div>
 
-{% else %}
+{% elif role in ('admin', 'donor') %}
 <!-- ──── Create Form ──── -->
 <div class="card form-card">
     <form method="POST" action="{{ url_for('create') }}" id="createForm">
@@ -41,6 +43,12 @@
 
         <button type="submit" class="btn btn-primary btn-full">Generate Aid Batch</button>
     </form>
+</div>
+
+{% else %}
+<!-- ──── View-only message ──── -->
+<div class="card empty-state">
+    <p>🔒 You don't have permission to create aid batches. This page is view-only for your role.</p>
 </div>
 {% endif %}
 {% endblock %}

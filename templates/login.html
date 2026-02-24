@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login – Aid Tracker</title>
+    <meta name="description" content="Select your role to access the Transparent Aid Tracker.">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+
+<body class="login-body">
+
+    <!-- Flash Messages -->
+    <div class="login-flash">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+        {% endfor %}
+        {% endif %}
+        {% endwith %}
+    </div>
+
+    <div class="login-container">
+        <div class="login-header">
+            <div class="login-logo">🛡️</div>
+            <h1>Aid Tracker</h1>
+            <p>Blockchain-simulated humanitarian aid tracking</p>
+        </div>
+
+        <h2 class="login-subtitle">Select Your Role</h2>
+
+        <div class="role-grid">
+            <form method="POST" action="{{ url_for('login') }}">
+                <input type="hidden" name="role" value="admin">
+                <button type="submit" class="role-card role-admin">
+                    <div class="role-icon">🔑</div>
+                    <div class="role-name">Admin</div>
+                    <div class="role-desc">Full access to all features</div>
+                </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('login') }}">
+                <input type="hidden" name="role" value="donor">
+                <button type="submit" class="role-card role-donor">
+                    <div class="role-icon">🎁</div>
+                    <div class="role-name">Donor</div>
+                    <div class="role-desc">Create aid batches & view reports</div>
+                </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('login') }}">
+                <input type="hidden" name="role" value="distributor">
+                <button type="submit" class="role-card role-distributor">
+                    <div class="role-icon">🚚</div>
+                    <div class="role-name">Distributor</div>
+                    <div class="role-desc">Scan QR codes & record deliveries</div>
+                </button>
+            </form>
+        </div>
+    </div>
+
+</body>
+
+</html>

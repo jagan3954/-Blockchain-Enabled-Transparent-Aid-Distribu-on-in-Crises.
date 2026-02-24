@@ -22,6 +22,7 @@
             <span class="brand-icon">🛡️</span> Aid Tracker
         </a>
         <div class="nav-links">
+            {% if role == 'admin' %}
             <a href="{{ url_for('dashboard') }}"
                 class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
             <a href="{{ url_for('create') }}"
@@ -30,6 +31,30 @@
                 class="{% if request.endpoint == 'distributor' %}active{% endif %}">Distributor</a>
             <a href="{{ url_for('ledger') }}" class="{% if request.endpoint == 'ledger' %}active{% endif %}">Ledger</a>
             <a href="{{ url_for('verify') }}" class="{% if request.endpoint == 'verify' %}active{% endif %}">Verify</a>
+            {% elif role == 'donor' %}
+            <a href="{{ url_for('create') }}"
+                class="{% if request.endpoint == 'create' %}active{% endif %}">Create&nbsp;Aid</a>
+            <a href="{{ url_for('dashboard') }}"
+                class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="{{ url_for('ledger') }}" class="{% if request.endpoint == 'ledger' %}active{% endif %}">Ledger</a>
+            <a href="{{ url_for('verify') }}" class="{% if request.endpoint == 'verify' %}active{% endif %}">Verify</a>
+            {% elif role == 'distributor' %}
+            <a href="{{ url_for('distributor') }}"
+                class="{% if request.endpoint == 'distributor' %}active{% endif %}">Distributor</a>
+            <a href="{{ url_for('dashboard') }}"
+                class="{% if request.endpoint == 'dashboard' %}active{% endif %}">Dashboard</a>
+            <a href="{{ url_for('ledger') }}" class="{% if request.endpoint == 'ledger' %}active{% endif %}">Ledger</a>
+            <a href="{{ url_for('verify') }}" class="{% if request.endpoint == 'verify' %}active{% endif %}">Verify</a>
+            {% endif %}
+        </div>
+        <div class="nav-right">
+            {% if role %}
+            <span class="role-badge role-badge-{{ role }}">
+                {% if role == 'admin' %}🔑{% elif role == 'donor' %}🎁{% else %}🚚{% endif %}
+                {{ role|title }}
+            </span>
+            <a href="{{ url_for('logout') }}" class="btn btn-sm btn-secondary">Logout</a>
+            {% endif %}
         </div>
     </nav>
 
